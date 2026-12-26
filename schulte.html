@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>舒尔特训练</title>
+<style>
+/* ── Base ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+body {
+  font-family: 'Helvetica Neue', 'PingFang SC', 'Hiragino Sans GB', Arial, sans-serif;
+  background: #fff;
+  color: #111;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Layout ── */
+.page {
+  display: none;
+  min-height: 100vh;
+}
+.page.active { display: flex; flex-direction: column; }
+
+/* ── Top bar ── */
+.topbar {
+  position: fixed; top: 0; left: 0; right: 0;
+  height: 52px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 32px;
+  z-index: 10;
+  background: #fff;
+}
+.topbar-left { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.topbar-back { font-size: 13px; color: #888; letter-spacing: 0.05em; }
+.topbar-back:hover { color: #111; }
+.topbar-center { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; }
+.topbar-right { font-size: 13px; color: #888; letter-spacing: 0.05em; }
+
+/* ── Home ── */
+#page-home {
+  align-items: center;
+  justify-content: center;
+}
+.home-inner {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 0;
+  padding: 60px 20px;
+  width: 100%; max-width: 440px;
+}
+.home-icon {
+  font-size: 48px;
+  margin-bottom: 20px;
+  line-height: 1;
+}
+.home-title {
+  font-size: 22px;
+  font-weight: 300;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  color: #111;
+}
+.home-sub {
+  font-size: 11px;
+  color: #aaa;
+  letter-spacing: 0.15em;
+  margin-bottom: 36px;
+}
+.home-divider {
+  width: 100%;
+  border: none; border-top: 1px solid #e8e8e8;
+  margin-bottom: 0;
+}
+.game-list { width: 100%; }
+.game-row {
+  display: flex; align-items: center;
+  padding: 18px 0;
+  border-bottom: 1px solid #f0f0f0;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.game-row:hover .game-row-play { opacity: 1; color: #111; }
+.game-row-num {
+  font-size: 11px; color: #bbb;
+  width: 28px; flex-shrink: 0;
+  letter-spacing: 0.05em;
+}
+.game-row-info { flex: 1; }
+.game-row-name {
+  font-size: 15px; font-weight: 500;
+  letter-spacing: 0.03em;
+}
+.game-row-desc {
+  font-size: 11px; color: #aaa;
+  margin-top: 2px; letter-spacing: 0.05em;
+}
+.game-row-play {
+  font-size: 11px; color: #bbb;
+  letter-spacing: 0.1em;
+  font-weight: 500;
+  transition: color 0.15s;
+}
+.home-version {
+  font-size: 11px; color: #ccc;
+  letter-spacing: 0.15em;
+  margin-top: 48px;
+}
+
+/* ── Level Select ── */
+#page-levels {
+  align-items: center;
+}
+.levels-inner {
+  width: 100%; max-width: 540px;
+  margin: 0 auto;
+  padding: 72px 24px 60px;
+}
+.levels-progress {
+  font-size: 12px; color: #aaa;
+  letter-spacing: 0.08em;
+  text-align: center;
+  margin-bottom: 28px;
+}
+.levels-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.lv-btn {
+  aspect-ratio: 1;
+  border: 1px solid #e8e8e8;
+  border-radius: 6px;
+  background: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px;
+  color: #111;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.lv-btn:hover:not(.locked) { border-color: #111; }
+.lv-btn.locked {
+  background: #f7f7f7;
+  color: #ccc;
+  cursor: default;
+  border-color: #f0f0f0;
+}
+.lv-btn.completed {
+  background: #111;
+  border-color: #111;
+  color: #fff;
+}
+.lv-btn.current {
+  border-color: #111;
+  font-weight: 600;
+}
+.lv-btn .lv-star {
+  position: absolute; top: 4px; right: 5px;
+  font-size: 7px; color: #ccc; letter-spacing: -1px;
+}
+.lv-btn.completed .lv-star { color: #fff; opacity: 0.6; }
+
+.btn-reset-all {
+  display: block;
+  margin: 40px auto 0;
+  background: none;
+  border: 1px solid #ddd;
+  color: #aaa;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  padding: 10px 24px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.btn-reset-all:hover { border-color: #999; color: #555; }
+
+/* ── Game ── */
+#page-game {
+  align-items: center;
+}
+.game-inner {
+  width: 100%; max-width: 600px;
+  margin: 0 auto;
+  padding: 60px 24px 32px;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 0;
+  min-height: 100vh;
+}
+
+/* timer + target row */
+.game-meta {
+  width: 100%;
+  display: flex; align-items: baseline; justify-content: space-between;
+  margin-bottom: 20px;
+  padding: 0 2px;
+}
+.gm-timer {
+  font-size: 36px; font-weight: 200;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  color: #111;
+  transition: color 0.3s;
+}
+.gm-timer.urgent { color: #e55; }
+.gm-target-wrap { text-align: right; }
+.gm-target-label { font-size: 10px; color: #bbb; letter-spacing: 0.1em; display: block; }
+.gm-target { font-size: 28px; font-weight: 600; color: #111; }
+
+/* progress bar */
+.game-progress-bar {
+  width: 100%; height: 2px;
+  background: #f0f0f0;
+  border-radius: 1px;
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+.game-progress-fill {
+  height: 100%; background: #111;
+  border-radius: 1px;
+  transition: width 0.2s ease;
+  width: 0%;
+}
+
+/* board */
+#board-wrap {
+  width: 100%;
+  display: flex; align-items: center; justify-content: center;
+}
+#board { width: 100%; }
+
+/* grid cells */
+.grid-board {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+}
+.g-cell {
+  aspect-ratio: 1;
+  border: 1px solid #e8e8e8;
+  border-radius: 6px;
+  background: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, transform 0.07s;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  color: #111;
+}
+.g-cell:active { transform: scale(0.93); }
+.g-cell.found {
+  background: #111; border-color: #111; color: #fff;
+}
+.g-cell.wrong {
+  background: #fff0f0; border-color: #e55;
+  animation: shake 0.28s ease;
+}
+@keyframes shake {
+  0%,100% { transform: translateX(0); }
+  30% { transform: translateX(-5px); }
+  70% { transform: translateX(5px); }
+}
+
+/* voronoi board */
+.voronoi-board { width: 100%; }
+.voronoi-board svg { width: 100%; height: auto; display: block; }
+.v-cell { cursor: pointer; }
+.v-cell polygon {
+  transition: fill 0.12s, stroke 0.12s;
+}
+.v-cell.found polygon { fill: #111; stroke: #111; }
+.v-cell.wrong polygon { fill: #fff0f0; stroke: #e55; animation: shake 0.28s ease; }
+
+/* bottom hint */
+.game-hint-row {
+  width: 100%;
+  display: flex; justify-content: space-between; align-items: center;
+  margin-top: 20px;
+  padding: 0 2px;
+}
+.game-hint-text { font-size: 11px; color: #bbb; letter-spacing: 0.08em; }
+.game-found-text { font-size: 11px; color: #bbb; letter-spacing: 0.08em; }
+
+/* ── Countdown overlay ── */
+#countdown-overlay {
+  position: fixed; inset: 0;
+  background: rgba(255,255,255,0.92);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 50;
+  transition: opacity 0.25s;
+}
+#countdown-overlay.hidden { opacity: 0; pointer-events: none; }
+.countdown-num {
+  font-size: 96px; font-weight: 100; color: #111;
+  letter-spacing: -0.02em;
+  animation: cPop 0.4s ease;
+}
+@keyframes cPop {
+  from { transform: scale(1.3); opacity: 0; }
+  to   { transform: scale(1);   opacity: 1; }
+}
+
+/* ── Result overlay ── */
+#result-overlay {
+  position: fixed; inset: 0;
+  background: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 60;
+  transition: opacity 0.3s;
+  padding: 40px 24px;
+}
+#result-overlay.hidden { opacity: 0; pointer-events: none; }
+.result-emoji { font-size: 52px; margin-bottom: 20px; }
+.result-time-big { font-size: 64px; font-weight: 100; color: #111; letter-spacing: -0.02em; }
+.result-time-unit { font-size: 14px; color: #aaa; margin-top: -4px; letter-spacing: 0.1em; }
+.result-stars { font-size: 20px; letter-spacing: 6px; margin: 16px 0 32px; }
+.result-label { font-size: 11px; color: #aaa; letter-spacing: 0.15em; margin-bottom: 32px; }
+.result-btns { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 280px; }
+.rbtn {
+  width: 100%; padding: 13px;
+  font-size: 12px; letter-spacing: 0.15em;
+  border-radius: 4px; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  font-family: inherit;
+}
+.rbtn-primary { background: #111; color: #fff; border: 1px solid #111; }
+.rbtn-primary:hover { background: #333; }
+.rbtn-secondary { background: #fff; color: #111; border: 1px solid #ddd; }
+.rbtn-secondary:hover { border-color: #999; }
+
+/* ── Modal ── */
+#modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.3);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 80;
+  transition: opacity 0.2s;
+}
+#modal-overlay.hidden { opacity: 0; pointer-events: none; }
+.modal {
+  background: #fff;
+  border-radius: 8px;
+  padding: 32px 28px;
+  width: calc(100% - 48px); max-width: 320px;
+  text-align: center;
+}
+.modal-title { font-size: 15px; font-weight: 500; margin-bottom: 10px; letter-spacing: 0.03em; }
+.modal-sub { font-size: 12px; color: #888; line-height: 1.6; margin-bottom: 24px; }
+.modal-btns { display: flex; gap: 10px; }
+.mbtn {
+  flex: 1; padding: 11px; border-radius: 4px;
+  font-size: 12px; letter-spacing: 0.08em; cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s;
+}
+.mbtn-cancel { background: #f5f5f5; border: 1px solid #e8e8e8; color: #555; }
+.mbtn-cancel:hover { background: #eee; }
+.mbtn-confirm { background: #111; border: 1px solid #111; color: #fff; }
+.mbtn-confirm:hover { background: #333; }
+
+/* ── Toast ── */
+#toast {
+  position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
+  background: #111; color: #fff;
+  padding: 9px 18px; border-radius: 20px;
+  font-size: 12px; white-space: nowrap; letter-spacing: 0.05em;
+  z-index: 100;
+  transition: opacity 0.25s;
+}
+#toast.hidden { opacity: 0; pointer-events: none; }
+
+/* ── Responsive ── */
+@media (max-width: 480px) {
+  .topbar { padding: 0 18px; }
+  .home-inner { padding: 48px 20px; }
+  .levels-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .gm-timer { font-size: 28px; }
+  .gm-target { font-size: 22px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ══ HOME ══ -->
+<div class="page active" id="page-home">
+  <div class="home-inner">
+    <div class="home-icon">◎</div>
+    <div class="home-title">训 练 场</div>
+    <div class="home-sub">专注力训练集合</div>
+    <hr class="home-divider">
+    <div class="game-list">
+      <div class="game-row" id="btn-enter-schulte">
+        <div class="game-row-num">01</div>
+        <div class="game-row-info">
+          <div class="game-row-name">舒尔特训练</div>
+          <div class="game-row-desc">视野扩展 · 专注力 · 反应速度</div>
+        </div>
+        <div class="game-row-play">PLAY</div>
+      </div>
+    </div>
+    <div class="home-version">v 1.0</div>
+  </div>
+</div>
+
+<!-- ══ LEVEL SELECT ══ -->
+<div class="page" id="page-levels">
+  <div class="topbar">
+    <div class="topbar-left" id="btn-levels-back">
+      <span class="topbar-back">← 返回</span>
+    </div>
+    <div class="topbar-center">舒尔特训练</div>
+    <div class="topbar-right" id="levels-progress-top">已通关 0 / 10 关</div>
+  </div>
+  <div class="levels-inner">
+    <div class="levels-grid" id="levels-grid"></div>
+    <button class="btn-reset-all hidden" id="btn-reset-all">RESET ALL</button>
+  </div>
+</div>
+
+<!-- ══ GAME ══ -->
+<div class="page" id="page-game">
+  <div class="topbar">
+    <div class="topbar-left" id="btn-game-back">
+      <span class="topbar-back">← 返回</span>
+    </div>
+    <div class="topbar-center" id="game-topbar-title">LEVEL 01</div>
+    <div class="topbar-right" id="btn-game-restart" style="cursor:pointer;">↺ 重置</div>
+  </div>
+  <div class="game-inner">
+    <div class="game-meta">
+      <div class="gm-timer" id="gm-timer">60</div>
+      <div class="gm-target-wrap">
+        <span class="gm-target-label">FIND</span>
+        <div class="gm-target" id="gm-target">1</div>
+      </div>
+    </div>
+    <div class="game-progress-bar">
+      <div class="game-progress-fill" id="progress-fill"></div>
+    </div>
+    <div id="board-wrap">
+      <div id="board"></div>
+    </div>
+    <div class="game-hint-row">
+      <span class="game-hint-text" id="game-hint-text">找到所有数字</span>
+      <span class="game-found-text" id="game-found-text">0 / 0</span>
+    </div>
+  </div>
+</div>
+
+<!-- ══ OVERLAYS ══ -->
+<div id="countdown-overlay" class="hidden">
+  <div class="countdown-num" id="countdown-num">3</div>
+</div>
+
+<div id="result-overlay" class="hidden">
+  <div class="result-emoji" id="result-emoji">◉</div>
+  <div class="result-time-big" id="result-time-big">00</div>
+  <div class="result-time-unit">秒完成</div>
+  <div class="result-stars" id="result-stars">★★★</div>
+  <div class="result-label" id="result-label">LEVEL 01 · 整齐方阵</div>
+  <div class="result-btns">
+    <button class="rbtn rbtn-primary" id="rbtn-next">下一关 →</button>
+    <button class="rbtn rbtn-secondary" id="rbtn-replay">重玩本关</button>
+    <button class="rbtn rbtn-secondary" id="rbtn-home">返回关卡列表</button>
+  </div>
+</div>
+
+<div id="modal-overlay" class="hidden">
+  <div class="modal">
+    <div class="modal-title" id="modal-title">确认重置？</div>
+    <div class="modal-sub" id="modal-sub">操作无法撤销。</div>
+    <div class="modal-btns">
+      <button class="mbtn mbtn-cancel" id="modal-cancel">取消</button>
+      <button class="mbtn mbtn-confirm" id="modal-confirm">确认</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script>
+// ══════════════════════════════════════
+//  LEVELS CONFIG
+// ══════════════════════════════════════
+const LEVELS = [
+  { id:1,  name:'整齐方阵',   cols:3, maxNum:9,  timeLimit:60, layout:'grid',        jitter:0, desc:'1 ~ 9' },
+  { id:2,  name:'视野扩大',   cols:4, maxNum:16, timeLimit:75, layout:'grid',        jitter:0, desc:'1 ~ 16' },
+  { id:3,  name:'标准训练',   cols:5, maxNum:25, timeLimit:90, layout:'grid',        jitter:0, desc:'1 ~ 25' },
+  { id:4,  name:'微微震动',   cols:5, maxNum:25, timeLimit:80, layout:'grid-jitter', jitter:1, desc:'1 ~ 25 · 轻微偏移' },
+  { id:5,  name:'时间压力',   cols:5, maxNum:25, timeLimit:60, layout:'grid',        jitter:0, desc:'1 ~ 25 · 60s' },
+  { id:6,  name:'格子变形',   cols:5, maxNum:25, timeLimit:75, layout:'grid-jitter', jitter:2, desc:'1 ~ 25 · 明显偏移' },
+  { id:7,  name:'超级数字',   cols:6, maxNum:36, timeLimit:90, layout:'grid-jitter', jitter:1, desc:'1 ~ 36' },
+  { id:8,  name:'不规则初现', cols:6, maxNum:36, timeLimit:75, layout:'voronoi',     jitter:0, desc:'1 ~ 36 · 不规则' },
+  { id:9,  name:'高压时限',   cols:6, maxNum:36, timeLimit:55, layout:'voronoi',     jitter:0, desc:'1 ~ 36 · 55s' },
+  { id:10, name:'大师考验',   cols:7, maxNum:49, timeLimit:90, layout:'voronoi',     jitter:0, desc:'1 ~ 49 · 终极' },
+];
+
+// ══════════════════════════════════════
+//  SAVE / LOAD
+// ══════════════════════════════════════
+const SAVE_KEY = 'schulte_v3';
+function loadSave() {
+  try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || { maxUnlocked:1, best:{} }; }
+  catch(e) { return { maxUnlocked:1, best:{} }; }
+}
+function writeSave(d) { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); }
+function resetSave()  { localStorage.removeItem(SAVE_KEY); }
+
+// ══════════════════════════════════════
+//  SEEDED RNG
+// ══════════════════════════════════════
+function rng32(seed) {
+  return () => {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function shuffle(arr, rng) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ══════════════════════════════════════
+//  NAVIGATION
+// ══════════════════════════════════════
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+// ══════════════════════════════════════
+//  HOME
+// ══════════════════════════════════════
+document.getElementById('btn-enter-schulte').addEventListener('click', () => {
+  renderLevels();
+  showPage('page-levels');
+});
+
+// ══════════════════════════════════════
+//  LEVEL SELECT
+// ══════════════════════════════════════
+document.getElementById('btn-levels-back').addEventListener('click', () => {
+  showPage('page-home');
+});
+
+function renderLevels() {
+  const save = loadSave();
+  const completed = Object.keys(save.best || {}).length;
+  document.getElementById('levels-progress-top').textContent =
+    `已通关 ${completed} / ${LEVELS.length} 关`;
+
+  const grid = document.getElementById('levels-grid');
+  grid.innerHTML = '';
+  LEVELS.forEach(lv => {
+    const isUnlocked  = lv.id <= save.maxUnlocked;
+    const isCompleted = save.best && save.best[lv.id] !== undefined;
+    const isCurrent   = lv.id === save.maxUnlocked && !isCompleted;
+
+    const btn = document.createElement('button');
+    btn.className = 'lv-btn' +
+      (isCompleted ? ' completed' : isCurrent ? ' current' : '') +
+      (!isUnlocked ? ' locked' : '');
+    btn.textContent = lv.id;
+
+    // star indicator
+    if (isCompleted && save.best[lv.id] !== undefined) {
+      const elapsed = save.best[lv.id];
+      const ratio = elapsed / lv.timeLimit;
+      const stars = ratio < 0.5 ? 3 : ratio < 0.75 ? 2 : 1;
+      const starEl = document.createElement('span');
+      starEl.className = 'lv-star';
+      starEl.textContent = '★'.repeat(stars);
+      btn.appendChild(starEl);
+    }
+
+    if (isUnlocked) {
+      btn.addEventListener('click', () => startLevel(lv.id));
+    }
+    grid.appendChild(btn);
+  });
+
+  // show reset button only after all completed
+  const resetBtn = document.getElementById('btn-reset-all');
+  if (completed === LEVELS.length) {
+    resetBtn.classList.remove('hidden');
+  } else {
+    resetBtn.classList.add('hidden');
+  }
+}
+
+document.getElementById('btn-reset-all').addEventListener('click', () => {
+  showModal('重置所有进度？', '将清除全部通关记录，回到第 1 关。', '重置', () => {
+    resetSave();
+    renderLevels();
+    showToast('已重置');
+  });
+});
+
+// ══════════════════════════════════════
+//  GAME STATE
+// ══════════════════════════════════════
+let G = {
+  levelId: 1, seed: 0, numbers: [],
+  next: 1, found: 0,
+  timeLeft: 60, timerH: null,
+  startTime: 0, running: false,
+};
+
+// ══════════════════════════════════════
+//  START LEVEL
+// ══════════════════════════════════════
+function startLevel(levelId, customSeed) {
+  const lv = LEVELS.find(l => l.id === levelId);
+  if (!lv) return;
+  clearInterval(G.timerH);
+
+  const seed = customSeed !== undefined ? customSeed : Date.now();
+  const r = rng32(seed);
+  const nums = Array.from({length: lv.maxNum}, (_, i) => i + 1);
+  const shuffled = shuffle(nums, r);
+
+  G = { levelId, seed, numbers: shuffled, next: 1, found: 0,
+        timeLeft: lv.timeLimit, timerH: null, startTime: 0, running: false };
+
+  document.getElementById('game-topbar-title').textContent =
+    'LEVEL ' + String(lv.id).padStart(2, '0');
+  document.getElementById('gm-timer').textContent = lv.timeLimit;
+  document.getElementById('gm-timer').classList.remove('urgent');
+  document.getElementById('gm-target').textContent = '1';
+  document.getElementById('progress-fill').style.width = '0%';
+  document.getElementById('game-hint-text').textContent =
+    '找出 1 ~ ' + lv.maxNum;
+  document.getElementById('game-found-text').textContent =
+    '0 / ' + lv.maxNum;
+
+  showPage('page-game');
+  // rAF so board-wrap has real dimensions
+  requestAnimationFrame(() => {
+    renderBoard(lv, shuffled);
+    startCountdown(() => {
+      G.running = true;
+      G.startTime = Date.now();
+      G.timerH = setInterval(tickTimer, 1000);
+    });
+  });
+}
+
+// ══════════════════════════════════════
+//  TIMER
+// ══════════════════════════════════════
+function tickTimer() {
+  if (!G.running) return;
+  G.timeLeft = Math.max(0, G.timeLeft - 1);
+  const el = document.getElementById('gm-timer');
+  el.textContent = G.timeLeft;
+  el.classList.toggle('urgent', G.timeLeft <= 10);
+  if (G.timeLeft === 0) {
+    clearInterval(G.timerH); G.running = false;
+    timeUp();
+  }
+}
+
+function timeUp() {
+  const board = document.getElementById('board');
+  board.style.opacity = '0.4';
+  showToast('⏰ 时间到，再试一次');
+  setTimeout(() => { board.style.opacity = ''; }, 1200);
+}
+
+// ══════════════════════════════════════
+//  BOARD
+// ══════════════════════════════════════
+function renderBoard(lv, numbers) {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  board.className = '';
+
+  if (lv.layout === 'voronoi') {
+    renderVoronoi(lv, numbers);
+  } else {
+    renderGrid(lv, numbers);
+  }
+}
+
+/* Grid */
+function renderGrid(lv, numbers) {
+  const board = document.getElementById('board');
+  const jitter = lv.jitter || 0;
+  const r = rng32(G.seed + 7);
+
+  if (jitter === 0) {
+    board.className = 'grid-board';
+    board.style.gridTemplateColumns = `repeat(${lv.cols}, 1fr)`;
+    board.style.position = '';
+    board.style.height = '';
+    numbers.forEach(num => {
+      const c = document.createElement('div');
+      c.className = 'g-cell';
+      c.dataset.num = num;
+      const fs = Math.max(12, Math.min(20, Math.floor(260 / lv.cols)));
+      c.style.fontSize = fs + 'px';
+      c.textContent = num;
+      c.addEventListener('click', () => onCellClick(num, c));
+      board.appendChild(c);
+    });
+  } else {
+    // jitter mode: absolute positioning
+    board.className = '';
+    board.style.position = 'relative';
+    const wrap = document.getElementById('board-wrap');
+    const boardW = wrap.clientWidth - 0;
+    const cellSize = Math.floor(boardW / lv.cols) - 5;
+    const maxOff = jitter * 7;
+    const rows = Math.ceil(numbers.length / lv.cols);
+    board.style.width = boardW + 'px';
+    board.style.height = (rows * (cellSize + 5) + maxOff * 2 + 10) + 'px';
+
+    numbers.forEach((num, i) => {
+      const col = i % lv.cols, row = Math.floor(i / lv.cols);
+      const ox = (r() - 0.5) * maxOff * 2;
+      const oy = (r() - 0.5) * maxOff * 2;
+      const c = document.createElement('div');
+      c.className = 'g-cell';
+      c.dataset.num = num;
+      c.style.position = 'absolute';
+      c.style.left = (col * (cellSize + 5) + ox) + 'px';
+      c.style.top  = (row * (cellSize + 5) + oy + maxOff) + 'px';
+      c.style.width  = cellSize + 'px';
+      c.style.height = cellSize + 'px';
+      c.style.borderRadius = (5 + jitter * 3) + 'px';
+      c.style.fontSize = Math.max(11, Math.floor(cellSize * 0.4)) + 'px';
+      c.textContent = num;
+      c.addEventListener('click', () => onCellClick(num, c));
+      board.appendChild(c);
+    });
+  }
+}
+
+/* Voronoi */
+function renderVoronoi(lv, numbers) {
+  const board = document.getElementById('board');
+  board.className = 'voronoi-board';
+  const W = 400, H = Math.round(400 * (lv.maxNum <= 36 ? 1.15 : 1.25));
+  const r = rng32(G.seed + 999);
+  const pts = packPoints(numbers.length, W, H, r);
+  const cells = voronoiCells(pts, W, H);
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  bg.setAttribute('x','0'); bg.setAttribute('y','0');
+  bg.setAttribute('width', W); bg.setAttribute('height', H);
+  bg.setAttribute('rx','10'); bg.setAttribute('fill','#fafafa');
+  svg.appendChild(bg);
+
+  cells.forEach((cell, i) => {
+    if (i >= numbers.length) return;
+    const num = numbers[i];
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.classList.add('v-cell');
+    g.dataset.num = num;
+
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+    poly.setAttribute('points', cell.verts.map(v => v.map(x => x.toFixed(1)).join(',')).join(' '));
+    poly.setAttribute('fill', '#fff');
+    poly.setAttribute('stroke', '#e8e8e8');
+    poly.setAttribute('stroke-width', '1.5');
+    poly.setAttribute('stroke-linejoin', 'round');
+
+    const area = polyArea(cell.verts);
+    const fs = Math.max(9, Math.min(18, Math.sqrt(area) * 0.26));
+    const [cx, cy] = cell.centroid;
+
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('x', cx.toFixed(1));
+    text.setAttribute('y', (cy + fs * 0.38).toFixed(1));
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('font-size', fs.toFixed(1));
+    text.setAttribute('font-weight', '500');
+    text.setAttribute('font-family', 'Helvetica Neue, PingFang SC, Arial, sans-serif');
+    text.setAttribute('fill', '#111');
+    text.setAttribute('pointer-events', 'none');
+    text.textContent = num;
+
+    g.appendChild(poly); g.appendChild(text);
+    g.addEventListener('click', () => onCellClick(num, g));
+    svg.appendChild(g);
+  });
+
+  board.appendChild(svg);
+}
+
+/* Helpers */
+function packPoints(n, W, H, r) {
+  const minD = Math.sqrt(W * H / n) * 0.62;
+  const pts = [];
+  let tries = 0;
+  while (pts.length < n && tries < n * 60) {
+    tries++;
+    const x = 18 + r() * (W - 36), y = 18 + r() * (H - 36);
+    if (pts.every(p => Math.hypot(p[0]-x, p[1]-y) >= minD)) pts.push([x, y]);
+  }
+  while (pts.length < n) pts.push([18 + r()*(W-36), 18 + r()*(H-36)]);
+  return pts;
+}
+
+function voronoiCells(seeds, W, H) {
+  // Lloyd relaxation x1
+  let pts = seeds.slice();
+  const G = 4;
+  const cols = Math.ceil(W/G), rows = Math.ceil(H/G);
+  const sums = pts.map(() => [0,0,0]);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const px = c*G+G/2, py = r*G+G/2;
+    let best=0, bd=Infinity;
+    for (let i=0; i<pts.length; i++) {
+      const d = Math.hypot(pts[i][0]-px, pts[i][1]-py);
+      if (d < bd) { bd=d; best=i; }
+    }
+    sums[best][0]+=px; sums[best][1]+=py; sums[best][2]++;
+  }
+  pts = pts.map((p,i) => sums[i][2]>0 ? [sums[i][0]/sums[i][2], sums[i][1]/sums[i][2]] : p);
+
+  return pts.map((seed, si) => {
+    const r = Math.sqrt(W*H/pts.length)*1.3;
+    const verts = [];
+    const STEPS = 64;
+    for (let a=0; a<STEPS; a++) {
+      const angle = a/STEPS * Math.PI*2;
+      let lo=0, hi=r;
+      for (let it=0; it<10; it++) {
+        const m = (lo+hi)/2;
+        const px = seed[0]+Math.cos(angle)*m, py = seed[1]+Math.sin(angle)*m;
+        if (px<0||px>W||py<0||py>H||nearest(pts,px,py)!==si) hi=m; else lo=m;
+      }
+      verts.push([
+        Math.max(1, Math.min(W-1, seed[0]+Math.cos(angle)*lo)),
+        Math.max(1, Math.min(H-1, seed[1]+Math.sin(angle)*lo))
+      ]);
+    }
+    return { verts, centroid: polyCentroid(verts) };
+  });
+}
+function nearest(pts, x, y) {
+  let best=0, bd=Infinity;
+  for (let i=0; i<pts.length; i++) { const d=Math.hypot(pts[i][0]-x,pts[i][1]-y); if(d<bd){bd=d;best=i;} }
+  return best;
+}
+function polyCentroid(v) {
+  let sx=0,sy=0; v.forEach(p=>{sx+=p[0];sy+=p[1];}); return [sx/v.length,sy/v.length];
+}
+function polyArea(v) {
+  let a=0;
+  for (let i=0;i<v.length;i++){const j=(i+1)%v.length; a+=v[i][0]*v[j][1]-v[j][0]*v[i][1];}
+  return Math.abs(a)/2;
+}
+
+// ══════════════════════════════════════
+//  CELL CLICK
+// ══════════════════════════════════════
+function onCellClick(num, el) {
+  if (!G.running) return;
+  const lv = LEVELS.find(l => l.id === G.levelId);
+
+  if (num === G.next) {
+    playCorrect();
+    el.classList.add('found');
+    G.found++; G.next++;
+    document.getElementById('gm-target').textContent = G.next;
+    document.getElementById('game-found-text').textContent = G.found + ' / ' + lv.maxNum;
+    document.getElementById('progress-fill').style.width =
+      Math.round(G.found / lv.maxNum * 100) + '%';
+    if (G.found === lv.maxNum) { playComplete(); levelComplete(); }
+  } else {
+    playWrong();
+    el.classList.add('wrong');
+    setTimeout(() => el.classList.remove('wrong'), 300);
+    G.timeLeft = Math.max(0, G.timeLeft - 3);
+    document.getElementById('gm-timer').textContent = G.timeLeft;
+    document.getElementById('gm-timer').classList.toggle('urgent', G.timeLeft <= 10);
+    if (G.timeLeft === 0) { clearInterval(G.timerH); G.running = false; timeUp(); }
+  }
+}
+
+// ══════════════════════════════════════
+//  LEVEL COMPLETE
+// ══════════════════════════════════════
+function levelComplete() {
+  clearInterval(G.timerH); G.running = false;
+  const lv = LEVELS.find(l => l.id === G.levelId);
+  const elapsed = Math.round((Date.now() - G.startTime) / 1000);
+  const ratio = elapsed / lv.timeLimit;
+  const stars = ratio < 0.5 ? 3 : ratio < 0.75 ? 2 : 1;
+
+  const save = loadSave();
+  if (!save.best) save.best = {};
+  if (save.best[lv.id] === undefined || elapsed < save.best[lv.id])
+    save.best[lv.id] = elapsed;
+  if (lv.id >= save.maxUnlocked && lv.id < LEVELS.length)
+    save.maxUnlocked = lv.id + 1;
+  writeSave(save);
+
+  document.getElementById('result-emoji').textContent =
+    stars === 3 ? '◉' : stars === 2 ? '◎' : '○';
+  document.getElementById('result-time-big').textContent =
+    String(elapsed).padStart(2, '0');
+  document.getElementById('result-stars').textContent =
+    '★'.repeat(stars) + '☆'.repeat(3 - stars);
+  document.getElementById('result-label').textContent =
+    `LEVEL ${String(lv.id).padStart(2,'0')} · ${lv.name}`;
+
+  const nextLv = LEVELS.find(l => l.id === G.levelId + 1);
+  const btnNext = document.getElementById('rbtn-next');
+  if (nextLv) {
+    btnNext.textContent = `下一关 → LEVEL ${String(nextLv.id).padStart(2,'0')}`;
+    btnNext.style.display = '';
+  } else {
+    btnNext.textContent = '已全部通关 🎊';
+    btnNext.onclick = () => {
+      hideResult(); renderLevels(); showPage('page-levels');
+    };
+  }
+
+  setTimeout(() => document.getElementById('result-overlay').classList.remove('hidden'), 300);
+}
+
+function hideResult() { document.getElementById('result-overlay').classList.add('hidden'); }
+
+document.getElementById('rbtn-next').addEventListener('click', () => {
+  hideResult();
+  const nextId = G.levelId + 1;
+  if (nextId <= LEVELS.length) startLevel(nextId);
+});
+document.getElementById('rbtn-replay').addEventListener('click', () => {
+  hideResult(); startLevel(G.levelId);
+});
+document.getElementById('rbtn-home').addEventListener('click', () => {
+  hideResult(); renderLevels(); showPage('page-levels');
+});
+
+// ══════════════════════════════════════
+//  BACK / RESTART
+// ══════════════════════════════════════
+document.getElementById('btn-game-back').addEventListener('click', () => {
+  if (G.running) { clearInterval(G.timerH); G.running = false; }
+  document.getElementById('result-overlay').classList.add('hidden');
+  renderLevels(); showPage('page-levels');
+});
+document.getElementById('btn-game-restart').addEventListener('click', () => {
+  showModal('重置本关？', '数字顺序将重新随机排列。', '重置', () => {
+    hideResult(); startLevel(G.levelId);
+  });
+});
+
+// ══════════════════════════════════════
+//  COUNTDOWN
+// ══════════════════════════════════════
+function startCountdown(cb) {
+  const ov = document.getElementById('countdown-overlay');
+  const el = document.getElementById('countdown-num');
+  ov.classList.remove('hidden');
+  let n = 3; el.textContent = n;
+  const t = setInterval(() => {
+    n--;
+    if (n <= 0) { clearInterval(t); ov.classList.add('hidden'); cb(); }
+    else {
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+      el.textContent = n;
+    }
+  }, 750);
+}
+
+// ══════════════════════════════════════
+//  MODAL
+// ══════════════════════════════════════
+let _modalCb = null;
+function showModal(title, sub, confirmLabel, cb) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-sub').textContent = sub;
+  document.getElementById('modal-confirm').textContent = confirmLabel;
+  _modalCb = cb;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+document.getElementById('modal-cancel').addEventListener('click', () => {
+  document.getElementById('modal-overlay').classList.add('hidden'); _modalCb = null;
+});
+document.getElementById('modal-confirm').addEventListener('click', () => {
+  document.getElementById('modal-overlay').classList.add('hidden');
+  if (_modalCb) { _modalCb(); _modalCb = null; }
+});
+
+// ══════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════
+let _toastT;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.remove('hidden');
+  clearTimeout(_toastT);
+  _toastT = setTimeout(() => el.classList.add('hidden'), 2000);
+}
+
+// ══════════════════════════════════════
+//  SOUND
+// ══════════════════════════════════════
+let _ac;
+function ac() { if (!_ac) _ac = new (window.AudioContext||window.webkitAudioContext)(); return _ac; }
+function beep(f, dur, type='sine', vol=0.14) {
+  try {
+    const c=ac(), o=c.createOscillator(), g=c.createGain();
+    o.connect(g); g.connect(c.destination);
+    o.type=type; o.frequency.value=f;
+    g.gain.setValueAtTime(vol, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+dur);
+    o.start(c.currentTime); o.stop(c.currentTime+dur);
+  } catch(e) {}
+}
+function playCorrect()  { beep(880, 0.1); }
+function playWrong()    { beep(220, 0.15, 'sawtooth', 0.1); }
+function playComplete() { [523,659,784,1047].forEach((f,i) => setTimeout(()=>beep(f,0.15),i*80)); }
+</script>
+</body>
+</html>
