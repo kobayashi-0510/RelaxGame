@@ -403,7 +403,7 @@ body {
         <div class="game-row-play">PLAY</div>
       </div>
     </div>
-    <div class="home-version">v 1.0</div>
+    <div class="home-version">v 2.0</div>
   </div>
 </div>
 
@@ -414,7 +414,7 @@ body {
       <span class="topbar-back">← 返回</span>
     </div>
     <div class="topbar-center">舒尔特训练</div>
-    <div class="topbar-right" id="levels-progress-top">已通关 0 / 10 关</div>
+    <div class="topbar-right" id="levels-progress-top">已通关 0 / 15 关</div>
   </div>
   <div class="levels-inner">
     <div class="levels-grid" id="levels-grid"></div>
@@ -485,25 +485,30 @@ body {
 
 <script>
 // ══════════════════════════════════════
-//  LEVELS CONFIG
+//  LEVELS CONFIG  (15 levels)
 // ══════════════════════════════════════
 const LEVELS = [
-  { id:1,  name:'整齐方阵',   cols:3, maxNum:9,  timeLimit:60, layout:'grid',        jitter:0, desc:'1 ~ 9' },
-  { id:2,  name:'视野扩大',   cols:4, maxNum:16, timeLimit:75, layout:'grid',        jitter:0, desc:'1 ~ 16' },
-  { id:3,  name:'标准训练',   cols:5, maxNum:25, timeLimit:90, layout:'grid',        jitter:0, desc:'1 ~ 25' },
-  { id:4,  name:'微微震动',   cols:5, maxNum:25, timeLimit:80, layout:'grid-jitter', jitter:1, desc:'1 ~ 25 · 轻微偏移' },
-  { id:5,  name:'时间压力',   cols:5, maxNum:25, timeLimit:60, layout:'grid',        jitter:0, desc:'1 ~ 25 · 60s' },
-  { id:6,  name:'格子变形',   cols:5, maxNum:25, timeLimit:75, layout:'grid-jitter', jitter:2, desc:'1 ~ 25 · 明显偏移' },
-  { id:7,  name:'超级数字',   cols:6, maxNum:36, timeLimit:90, layout:'grid-jitter', jitter:1, desc:'1 ~ 36' },
-  { id:8,  name:'不规则初现', cols:6, maxNum:36, timeLimit:75, layout:'voronoi',     jitter:0, desc:'1 ~ 36 · 不规则' },
-  { id:9,  name:'高压时限',   cols:6, maxNum:36, timeLimit:55, layout:'voronoi',     jitter:0, desc:'1 ~ 36 · 55s' },
-  { id:10, name:'大师考验',   cols:7, maxNum:49, timeLimit:90, layout:'voronoi',     jitter:0, desc:'1 ~ 49 · 终极' },
+  { id:1,  name:'整齐方阵',   cols:3, maxNum:9,  timeLimit:60,  layout:'grid',        jitter:0, desc:'1 ~ 9' },
+  { id:2,  name:'视野扩大',   cols:4, maxNum:16, timeLimit:75,  layout:'grid',        jitter:0, desc:'1 ~ 16' },
+  { id:3,  name:'标准训练',   cols:5, maxNum:25, timeLimit:90,  layout:'grid',        jitter:0, desc:'1 ~ 25' },
+  { id:4,  name:'微微震动',   cols:5, maxNum:25, timeLimit:80,  layout:'grid-jitter', jitter:1, desc:'1 ~ 25 · 轻微偏移' },
+  { id:5,  name:'时间压力',   cols:5, maxNum:25, timeLimit:60,  layout:'grid',        jitter:0, desc:'1 ~ 25 · 60s' },
+  { id:6,  name:'格子变形',   cols:5, maxNum:25, timeLimit:75,  layout:'grid-jitter', jitter:2, desc:'1 ~ 25 · 明显偏移' },
+  { id:7,  name:'超级数字',   cols:6, maxNum:36, timeLimit:90,  layout:'grid-jitter', jitter:1, desc:'1 ~ 36' },
+  { id:8,  name:'不规则初现', cols:6, maxNum:36, timeLimit:75,  layout:'voronoi',     jitter:0, desc:'1 ~ 36 · 不规则' },
+  { id:9,  name:'高压时限',   cols:6, maxNum:36, timeLimit:55,  layout:'voronoi',     jitter:0, desc:'1 ~ 36 · 55s' },
+  { id:10, name:'混沌边界',   cols:6, maxNum:36, timeLimit:50,  layout:'grid-jitter', jitter:3, desc:'1 ~ 36 · 极度偏移' },
+  { id:11, name:'七宫格',     cols:7, maxNum:49, timeLimit:100, layout:'grid',        jitter:0, desc:'1 ~ 49' },
+  { id:12, name:'七宫震荡',   cols:7, maxNum:49, timeLimit:90,  layout:'grid-jitter', jitter:2, desc:'1 ~ 49 · 偏移' },
+  { id:13, name:'混沌领域',   cols:7, maxNum:49, timeLimit:80,  layout:'voronoi',     jitter:0, desc:'1 ~ 49 · 不规则' },
+  { id:14, name:'大师时限',   cols:7, maxNum:49, timeLimit:60,  layout:'voronoi',     jitter:0, desc:'1 ~ 49 · 60s' },
+  { id:15, name:'至高考验',   cols:8, maxNum:64, timeLimit:90,  layout:'voronoi',     jitter:0, desc:'1 ~ 64 · 终极' },
 ];
 
 // ══════════════════════════════════════
 //  SAVE / LOAD
 // ══════════════════════════════════════
-const SAVE_KEY = 'schulte_v3';
+const SAVE_KEY = 'schulte_v4';
 function loadSave() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || { maxUnlocked:1, best:{} }; }
   catch(e) { return { maxUnlocked:1, best:{} }; }
@@ -541,9 +546,154 @@ function showPage(id) {
 }
 
 // ══════════════════════════════════════
+//  AUDIO ENGINE
+//  - AudioContext created on first user gesture
+//  - BGM runs only on game page, stops elsewhere
+// ══════════════════════════════════════
+let _ac = null;
+let _bgmNodes = null;   // { osc, gain, lfo, lfoGain }
+let _bgmRunning = false;
+
+function getAC() {
+  if (!_ac) {
+    _ac = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  // Resume if suspended (browser autoplay policy)
+  if (_ac.state === 'suspended') _ac.resume();
+  return _ac;
+}
+
+// Warm-up: create AC on first touch anywhere so sounds are ready
+document.addEventListener('touchstart', getAC, { once: true, passive: true });
+document.addEventListener('mousedown', getAC,  { once: true });
+
+function beep(freq, dur, type, vol) {
+  type = type || 'sine';
+  vol  = vol  || 0.14;
+  try {
+    const c = getAC();
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.connect(g); g.connect(c.destination);
+    o.type = type; o.frequency.value = freq;
+    const now = c.currentTime;
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    o.start(now); o.stop(now + dur + 0.01);
+  } catch(e) {}
+}
+
+function playCorrect() {
+  beep(880, 0.09, 'sine', 0.15);
+}
+function playWrong() {
+  beep(200, 0.14, 'sawtooth', 0.10);
+}
+function playComplete() {
+  [523, 659, 784, 1047].forEach((f, i) => {
+    setTimeout(() => beep(f, 0.14, 'sine', 0.15), i * 80);
+  });
+}
+
+// ── BGM: gentle ambient pad ──
+// Two detuned oscillators + slow LFO tremolo + reverb-like delay
+function startBGM() {
+  if (_bgmRunning) return;
+  _bgmRunning = true;
+  try {
+    const c = getAC();
+
+    // Master gain (quiet)
+    const master = c.createGain();
+    master.gain.setValueAtTime(0, c.currentTime);
+    master.gain.linearRampToValueAtTime(0.055, c.currentTime + 3);
+    master.connect(c.destination);
+
+    // Simple feedback delay for spaciousness
+    const delay = c.createDelay(1.0);
+    delay.delayTime.value = 0.42;
+    const delayGain = c.createGain();
+    delayGain.gain.value = 0.35;
+    delay.connect(delayGain);
+    delayGain.connect(delay);
+    delay.connect(master);
+
+    // Low-pass filter to soften everything
+    const lpf = c.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.value = 900;
+    lpf.Q.value = 0.5;
+    lpf.connect(master);
+    lpf.connect(delay);
+
+    // LFO for slow tremolo
+    const lfo = c.createOscillator();
+    const lfoGain = c.createGain();
+    lfo.frequency.value = 0.18;   // very slow breath
+    lfoGain.gain.value = 0.018;
+    lfo.connect(lfoGain);
+    lfo.start();
+
+    // Pad chords: stack of sine waves in A minor pentatonic
+    // Notes: A3(220) C4(261) E4(329) A4(440) C5(523)
+    const freqs = [110, 146.8, 164.8, 220, 261.6, 329.6];
+    const oscs = freqs.map((f, i) => {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      lfoGain.connect(g.gain);    // tremolo modulation
+      o.type = i % 2 === 0 ? 'sine' : 'triangle';
+      o.frequency.value = f;
+      // slight detune for warmth
+      o.detune.value = (i % 3 - 1) * 4;
+      g.gain.setValueAtTime(0.022, c.currentTime);
+      o.connect(g);
+      g.connect(lpf);
+      o.start();
+      return { osc: o, gain: g };
+    });
+
+    // Slow note drift: gently shift frequencies over time
+    function drift() {
+      if (!_bgmRunning) return;
+      oscs.forEach(({ osc }) => {
+        const variation = (Math.random() - 0.5) * 2.5;
+        osc.detune.linearRampToValueAtTime(
+          osc.detune.value + variation,
+          c.currentTime + 6
+        );
+      });
+      setTimeout(drift, 5000 + Math.random() * 4000);
+    }
+    drift();
+
+    _bgmNodes = { oscs, master, lfo, lfoGain, delay, delayGain, lpf };
+  } catch(e) {}
+}
+
+function stopBGM() {
+  if (!_bgmRunning || !_bgmNodes) return;
+  _bgmRunning = false;
+  try {
+    const c = getAC();
+    const { master, oscs, lfo } = _bgmNodes;
+    master.gain.setValueAtTime(master.gain.value, c.currentTime);
+    master.gain.linearRampToValueAtTime(0, c.currentTime + 1.5);
+    setTimeout(() => {
+      try {
+        oscs.forEach(({ osc }) => osc.stop());
+        lfo.stop();
+        master.disconnect();
+      } catch(e) {}
+    }, 1600);
+  } catch(e) {}
+  _bgmNodes = null;
+}
+
+// ══════════════════════════════════════
 //  HOME
 // ══════════════════════════════════════
 document.getElementById('btn-enter-schulte').addEventListener('click', () => {
+  getAC(); // warm up AudioContext on click
   renderLevels();
   showPage('page-levels');
 });
@@ -552,6 +702,7 @@ document.getElementById('btn-enter-schulte').addEventListener('click', () => {
 //  LEVEL SELECT
 // ══════════════════════════════════════
 document.getElementById('btn-levels-back').addEventListener('click', () => {
+  stopBGM();
   showPage('page-home');
 });
 
@@ -574,7 +725,6 @@ function renderLevels() {
       (!isUnlocked ? ' locked' : '');
     btn.textContent = lv.id;
 
-    // star indicator
     if (isCompleted && save.best[lv.id] !== undefined) {
       const elapsed = save.best[lv.id];
       const ratio = elapsed / lv.timeLimit;
@@ -591,7 +741,6 @@ function renderLevels() {
     grid.appendChild(btn);
   });
 
-  // show reset button only after all completed
   const resetBtn = document.getElementById('btn-reset-all');
   if (completed === LEVELS.length) {
     resetBtn.classList.remove('hidden');
@@ -646,7 +795,8 @@ function startLevel(levelId, customSeed) {
     '0 / ' + lv.maxNum;
 
   showPage('page-game');
-  // rAF so board-wrap has real dimensions
+  startBGM();
+
   requestAnimationFrame(() => {
     renderBoard(lv, shuffled);
     startCountdown(() => {
@@ -673,6 +823,7 @@ function tickTimer() {
 }
 
 function timeUp() {
+  stopBGM();
   const board = document.getElementById('board');
   board.style.opacity = '0.4';
   showToast('⏰ 时间到，再试一次');
@@ -716,7 +867,6 @@ function renderGrid(lv, numbers) {
       board.appendChild(c);
     });
   } else {
-    // jitter mode: absolute positioning
     board.className = '';
     board.style.position = 'relative';
     const wrap = document.getElementById('board-wrap');
@@ -752,7 +902,7 @@ function renderGrid(lv, numbers) {
 function renderVoronoi(lv, numbers) {
   const board = document.getElementById('board');
   board.className = 'voronoi-board';
-  const W = 400, H = Math.round(400 * (lv.maxNum <= 36 ? 1.15 : 1.25));
+  const W = 400, H = Math.round(400 * (lv.maxNum <= 36 ? 1.15 : 1.3));
   const r = rng32(G.seed + 999);
   const pts = packPoints(numbers.length, W, H, r);
   const cells = voronoiCells(pts, W, H);
@@ -818,13 +968,12 @@ function packPoints(n, W, H, r) {
 }
 
 function voronoiCells(seeds, W, H) {
-  // Lloyd relaxation x1
   let pts = seeds.slice();
-  const G = 4;
-  const cols = Math.ceil(W/G), rows = Math.ceil(H/G);
+  const GS = 4;
+  const cols = Math.ceil(W/GS), rows = Math.ceil(H/GS);
   const sums = pts.map(() => [0,0,0]);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const px = c*G+G/2, py = r*G+G/2;
+    const px = c*GS+GS/2, py = r*GS+GS/2;
     let best=0, bd=Infinity;
     for (let i=0; i<pts.length; i++) {
       const d = Math.hypot(pts[i][0]-px, pts[i][1]-py);
@@ -883,7 +1032,10 @@ function onCellClick(num, el) {
     document.getElementById('game-found-text').textContent = G.found + ' / ' + lv.maxNum;
     document.getElementById('progress-fill').style.width =
       Math.round(G.found / lv.maxNum * 100) + '%';
-    if (G.found === lv.maxNum) { playComplete(); levelComplete(); }
+    if (G.found === lv.maxNum) {
+      stopBGM();
+      setTimeout(() => { playComplete(); levelComplete(); }, 60);
+    }
   } else {
     playWrong();
     el.classList.add('wrong');
@@ -891,7 +1043,7 @@ function onCellClick(num, el) {
     G.timeLeft = Math.max(0, G.timeLeft - 3);
     document.getElementById('gm-timer').textContent = G.timeLeft;
     document.getElementById('gm-timer').classList.toggle('urgent', G.timeLeft <= 10);
-    if (G.timeLeft === 0) { clearInterval(G.timerH); G.running = false; timeUp(); }
+    if (G.timeLeft === 0) { clearInterval(G.timerH); G.running = false; stopBGM(); timeUp(); }
   }
 }
 
@@ -926,7 +1078,7 @@ function levelComplete() {
   const btnNext = document.getElementById('rbtn-next');
   if (nextLv) {
     btnNext.textContent = `下一关 → LEVEL ${String(nextLv.id).padStart(2,'0')}`;
-    btnNext.style.display = '';
+    btnNext.onclick = null;
   } else {
     btnNext.textContent = '已全部通关 🎊';
     btnNext.onclick = () => {
@@ -948,7 +1100,7 @@ document.getElementById('rbtn-replay').addEventListener('click', () => {
   hideResult(); startLevel(G.levelId);
 });
 document.getElementById('rbtn-home').addEventListener('click', () => {
-  hideResult(); renderLevels(); showPage('page-levels');
+  hideResult(); stopBGM(); renderLevels(); showPage('page-levels');
 });
 
 // ══════════════════════════════════════
@@ -956,6 +1108,7 @@ document.getElementById('rbtn-home').addEventListener('click', () => {
 // ══════════════════════════════════════
 document.getElementById('btn-game-back').addEventListener('click', () => {
   if (G.running) { clearInterval(G.timerH); G.running = false; }
+  stopBGM();
   document.getElementById('result-overlay').classList.add('hidden');
   renderLevels(); showPage('page-levels');
 });
@@ -1014,25 +1167,6 @@ function showToast(msg) {
   clearTimeout(_toastT);
   _toastT = setTimeout(() => el.classList.add('hidden'), 2000);
 }
-
-// ══════════════════════════════════════
-//  SOUND
-// ══════════════════════════════════════
-let _ac;
-function ac() { if (!_ac) _ac = new (window.AudioContext||window.webkitAudioContext)(); return _ac; }
-function beep(f, dur, type='sine', vol=0.14) {
-  try {
-    const c=ac(), o=c.createOscillator(), g=c.createGain();
-    o.connect(g); g.connect(c.destination);
-    o.type=type; o.frequency.value=f;
-    g.gain.setValueAtTime(vol, c.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+dur);
-    o.start(c.currentTime); o.stop(c.currentTime+dur);
-  } catch(e) {}
-}
-function playCorrect()  { beep(880, 0.1); }
-function playWrong()    { beep(220, 0.15, 'sawtooth', 0.1); }
-function playComplete() { [523,659,784,1047].forEach((f,i) => setTimeout(()=>beep(f,0.15),i*80)); }
 </script>
 </body>
 </html>
