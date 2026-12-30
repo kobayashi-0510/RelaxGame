@@ -270,11 +270,12 @@ body {
 .voronoi-board { width: 100%; }
 .voronoi-board svg { width: 100%; height: auto; display: block; }
 .v-cell { cursor: pointer; }
-.v-cell polygon {
+.v-cell polygon, .v-cell path {
   transition: fill 0.12s, stroke 0.12s;
 }
-.v-cell.found polygon { fill: #111; stroke: #111; }
-.v-cell.wrong polygon { fill: #fff0f0; stroke: #e55; animation: shake 0.28s ease; }
+.v-cell.found polygon, .v-cell.found path { fill: #111; stroke: #111; }
+.v-cell.found text { fill: #fff; }
+.v-cell.wrong polygon, .v-cell.wrong path { fill: #fff0f0; stroke: #e55; animation: shake 0.28s ease; }
 
 /* bottom hint */
 .game-hint-row {
@@ -497,12 +498,18 @@ const LEVELS = [
   { id:7,  name:'超级数字',   cols:6, maxNum:36, timeLimit:90,  layout:'grid-jitter', jitter:1, desc:'1 ~ 36' },
   { id:8,  name:'不规则初现', cols:6, maxNum:36, timeLimit:75,  layout:'voronoi',     jitter:0, desc:'1 ~ 36 · 不规则' },
   { id:9,  name:'高压时限',   cols:6, maxNum:36, timeLimit:55,  layout:'voronoi',     jitter:0, desc:'1 ~ 36 · 55s' },
-  { id:10, name:'混沌边界',   cols:6, maxNum:36, timeLimit:50,  layout:'grid-jitter', jitter:3, desc:'1 ~ 36 · 极度偏移' },
+  { id:10, name:'混沌边界',   cols:6, maxNum:36, timeLimit:65,  layout:'grid-jitter', jitter:3, desc:'1 ~ 36 · 极度偏移' },
   { id:11, name:'七宫格',     cols:7, maxNum:49, timeLimit:100, layout:'grid',        jitter:0, desc:'1 ~ 49' },
   { id:12, name:'七宫震荡',   cols:7, maxNum:49, timeLimit:90,  layout:'grid-jitter', jitter:2, desc:'1 ~ 49 · 偏移' },
   { id:13, name:'混沌领域',   cols:7, maxNum:49, timeLimit:80,  layout:'voronoi',     jitter:0, desc:'1 ~ 49 · 不规则' },
   { id:14, name:'大师时限',   cols:7, maxNum:49, timeLimit:60,  layout:'voronoi',     jitter:0, desc:'1 ~ 49 · 60s' },
   { id:15, name:'至高考验',   cols:8, maxNum:64, timeLimit:90,  layout:'voronoi',     jitter:0, desc:'1 ~ 64 · 终极' },
+  // wheel levels: rings spin, numbers shuffle across rings
+  { id:16, name:'三环初旋',   cols:0, maxNum:25, timeLimit:100, layout:'wheel', rings:[1,8,16], spinSpeeds:[0,8,0],   spinDirs:[1,1,1],   accel:0, desc:'1 ~ 25 · 外环慢转' },
+  { id:17, name:'双向旋转',   cols:0, maxNum:25, timeLimit:90,  layout:'wheel', rings:[1,8,16], spinSpeeds:[0,6,10],  spinDirs:[1,1,-1],  accel:0, desc:'1 ~ 25 · 内外反转' },
+  { id:18, name:'四环加速',   cols:0, maxNum:36, timeLimit:100, layout:'wheel', rings:[1,7,12,16], spinSpeeds:[0,5,8,11], spinDirs:[1,-1,1,-1], accel:0.4, desc:'1 ~ 36 · 渐渐加速' },
+  { id:19, name:'混乱四环',   cols:0, maxNum:36, timeLimit:90,  layout:'wheel', rings:[1,7,12,16], spinSpeeds:[3,7,10,13], spinDirs:[-1,1,-1,1], accel:0.6, desc:'1 ~ 36 · 随机方向' },
+  { id:20, name:'五环混沌',   cols:0, maxNum:49, timeLimit:110, layout:'wheel', rings:[1,6,10,14,18], spinSpeeds:[0,5,8,11,14], spinDirs:[1,-1,1,-1,1], accel:0.8, desc:'1 ~ 49 · 终极混沌' },
 ];
 
 // ══════════════════════════════════════
@@ -781,7 +788,7 @@ function startLevel(levelId, customSeed) {
   const shuffled = shuffle(nums, r);
 
   G = { levelId, seed, numbers: shuffled, next: 1, found: 0,
-        timeLeft: lv.timeLimit, timerH: null, startTime: 0, running: false };
+        timeLeft: lv.timeLimit, timerH: null, startTime: 0, running: false, _wheelRAF: null };
 
   document.getElementById('game-topbar-title').textContent =
     'LEVEL ' + String(lv.id).padStart(2, '0');
@@ -823,6 +830,7 @@ function tickTimer() {
 }
 
 function timeUp() {
+  if (G._wheelRAF) { cancelAnimationFrame(G._wheelRAF); G._wheelRAF = null; }
   stopBGM();
   const board = document.getElementById('board');
   board.style.opacity = '0.4';
@@ -834,12 +842,16 @@ function timeUp() {
 //  BOARD
 // ══════════════════════════════════════
 function renderBoard(lv, numbers) {
+  // cancel any running wheel animation
+  if (G._wheelRAF) { cancelAnimationFrame(G._wheelRAF); G._wheelRAF = null; }
   const board = document.getElementById('board');
   board.innerHTML = '';
   board.className = '';
 
   if (lv.layout === 'voronoi') {
     renderVoronoi(lv, numbers);
+  } else if (lv.layout === 'wheel') {
+    renderWheel(lv, numbers);
   } else {
     renderGrid(lv, numbers);
   }
@@ -896,6 +908,160 @@ function renderGrid(lv, numbers) {
       board.appendChild(c);
     });
   }
+}
+
+/* Wheel */
+function renderWheel(lv, numbers) {
+  const board = document.getElementById('board');
+  board.className = 'voronoi-board';
+
+  const SIZE = 400;
+  const CX = SIZE / 2, CY = SIZE / 2;
+  const rings = lv.rings;           // e.g. [1,8,16]
+  const totalCells = rings.reduce((a,b)=>a+b, 0);
+  const speeds = lv.spinSpeeds;     // degrees/sec base
+  const dirs   = lv.spinDirs;
+  const accel  = lv.accel || 0;     // degrees/sec² added each second
+
+  // ring radii: innerR[i] ~ outerR[i]
+  const maxR = SIZE * 0.47;
+  const minR = rings.length > 1 ? SIZE * 0.09 : 0;
+  const ringW = (maxR - minR) / rings.length;
+  const innerR = rings.map((_, i) => minR + i * ringW);
+  const outerR = rings.map((_, i) => minR + (i + 1) * ringW);
+
+  // distribute numbers into rings
+  let ni = 0;
+  const ringNums = rings.map(count => {
+    const slice = numbers.slice(ni, ni + count); ni += count; return slice;
+  });
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${SIZE} ${SIZE}`);
+  svg.style.overflow = 'visible';
+
+  // background circle
+  const bgCircle = document.createElementNS(svgNS, 'circle');
+  bgCircle.setAttribute('cx', CX); bgCircle.setAttribute('cy', CY);
+  bgCircle.setAttribute('r', maxR + 2);
+  bgCircle.setAttribute('fill', '#fafafa');
+  bgCircle.setAttribute('stroke', '#e8e8e8');
+  bgCircle.setAttribute('stroke-width', '1.5');
+  svg.appendChild(bgCircle);
+
+  // per-ring rotation state
+  const rotAngles = rings.map(() => 0);
+  const curSpeeds = speeds.map(s => s);
+
+  // build ring groups
+  const ringGroups = rings.map((count, ri) => {
+    const g = document.createElementNS(svgNS, 'g');
+    g.setAttribute('transform', `rotate(0,${CX},${CY})`);
+
+    const nums = ringNums[ri];
+    const iR = innerR[ri], oR = outerR[ri];
+
+    if (count === 1) {
+      // center circle cell
+      const circle = document.createElementNS(svgNS, 'circle');
+      circle.setAttribute('cx', CX); circle.setAttribute('cy', CY);
+      circle.setAttribute('r', oR - 2);
+      circle.setAttribute('fill', '#fff');
+      circle.setAttribute('stroke', '#e8e8e8');
+      circle.setAttribute('stroke-width', '1.5');
+      const txt = document.createElementNS(svgNS, 'text');
+      txt.setAttribute('x', CX); txt.setAttribute('y', CY + 5);
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('font-size', '16');
+      txt.setAttribute('font-weight', '500');
+      txt.setAttribute('font-family', 'Helvetica Neue, PingFang SC, sans-serif');
+      txt.setAttribute('fill', '#111');
+      txt.setAttribute('pointer-events', 'none');
+      txt.textContent = nums[0];
+      const cellG = document.createElementNS(svgNS, 'g');
+      cellG.classList.add('v-cell');
+      cellG.dataset.num = nums[0];
+      cellG.appendChild(circle); cellG.appendChild(txt);
+      cellG.addEventListener('click', () => onCellClick(nums[0], cellG));
+      g.appendChild(cellG);
+    } else {
+      const angleStep = (Math.PI * 2) / count;
+      const gapAngle = Math.min(0.04, angleStep * 0.07);
+      nums.forEach((num, ci) => {
+        const startA = ci * angleStep + gapAngle / 2;
+        const endA   = (ci + 1) * angleStep - gapAngle / 2;
+        // arc path
+        const x1 = CX + Math.cos(startA) * iR, y1 = CY + Math.sin(startA) * iR;
+        const x2 = CX + Math.cos(endA)   * iR, y2 = CY + Math.sin(endA)   * iR;
+        const x3 = CX + Math.cos(endA)   * oR, y3 = CY + Math.sin(endA)   * oR;
+        const x4 = CX + Math.cos(startA) * oR, y4 = CY + Math.sin(startA) * oR;
+        const largeArc = (endA - startA) > Math.PI ? 1 : 0;
+        const d = [
+          `M ${x1.toFixed(2)} ${y1.toFixed(2)}`,
+          `A ${iR} ${iR} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`,
+          `L ${x3.toFixed(2)} ${y3.toFixed(2)}`,
+          `A ${oR} ${oR} 0 ${largeArc} 0 ${x4.toFixed(2)} ${y4.toFixed(2)}`,
+          'Z'
+        ].join(' ');
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', '#fff');
+        path.setAttribute('stroke', '#e8e8e8');
+        path.setAttribute('stroke-width', '1.5');
+        path.setAttribute('stroke-linejoin', 'round');
+
+        const midA = (startA + endA) / 2;
+        const midR = (iR + oR) / 2;
+        const tx = CX + Math.cos(midA) * midR;
+        const ty = CY + Math.sin(midA) * midR;
+        const cellW = (oR - iR) * Math.min(1, angleStep * midR / (oR - iR));
+        const fs = Math.max(9, Math.min(17, cellW * 0.32));
+
+        const txt = document.createElementNS(svgNS, 'text');
+        txt.setAttribute('x', tx.toFixed(2)); txt.setAttribute('y', (ty + fs * 0.38).toFixed(2));
+        txt.setAttribute('text-anchor', 'middle');
+        txt.setAttribute('font-size', fs.toFixed(1));
+        txt.setAttribute('font-weight', '500');
+        txt.setAttribute('font-family', 'Helvetica Neue, PingFang SC, sans-serif');
+        txt.setAttribute('fill', '#111');
+        txt.setAttribute('pointer-events', 'none');
+        txt.textContent = num;
+
+        const cellG = document.createElementNS(svgNS, 'g');
+        cellG.classList.add('v-cell');
+        cellG.dataset.num = num;
+        cellG.appendChild(path); cellG.appendChild(txt);
+        cellG.addEventListener('click', () => onCellClick(num, cellG));
+        g.appendChild(cellG);
+      });
+    }
+    svg.appendChild(g);
+    return g;
+  });
+
+  board.appendChild(svg);
+
+  // animation loop — stored on G so we can cancel on level exit
+  let lastT = null;
+  const elapsed = [0]; // track total elapsed for accel
+  function wheelTick(ts) {
+    if (!G.running) { G._wheelRAF = null; return; }
+    if (lastT === null) lastT = ts;
+    const dt = Math.min((ts - lastT) / 1000, 0.1); // seconds, capped
+    lastT = ts;
+    elapsed[0] += dt;
+
+    rings.forEach((_, ri) => {
+      if (speeds[ri] === 0 && accel === 0) return;
+      const spd = curSpeeds[ri] + accel * elapsed[0]; // degrees/sec
+      rotAngles[ri] += dirs[ri] * spd * dt;
+      ringGroups[ri].setAttribute('transform',
+        `rotate(${rotAngles[ri].toFixed(2)},${CX},${CY})`);
+    });
+    G._wheelRAF = requestAnimationFrame(wheelTick);
+  }
+  G._wheelRAF = requestAnimationFrame(wheelTick);
 }
 
 /* Voronoi */
@@ -1052,6 +1218,7 @@ function onCellClick(num, el) {
 // ══════════════════════════════════════
 function levelComplete() {
   clearInterval(G.timerH); G.running = false;
+  if (G._wheelRAF) { cancelAnimationFrame(G._wheelRAF); G._wheelRAF = null; }
   const lv = LEVELS.find(l => l.id === G.levelId);
   const elapsed = Math.round((Date.now() - G.startTime) / 1000);
   const ratio = elapsed / lv.timeLimit;
@@ -1108,6 +1275,7 @@ document.getElementById('rbtn-home').addEventListener('click', () => {
 // ══════════════════════════════════════
 document.getElementById('btn-game-back').addEventListener('click', () => {
   if (G.running) { clearInterval(G.timerH); G.running = false; }
+  if (G._wheelRAF) { cancelAnimationFrame(G._wheelRAF); G._wheelRAF = null; }
   stopBGM();
   document.getElementById('result-overlay').classList.add('hidden');
   renderLevels(); showPage('page-levels');
