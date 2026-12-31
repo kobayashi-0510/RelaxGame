@@ -403,6 +403,14 @@ body {
         </div>
         <div class="game-row-play">PLAY</div>
       </div>
+      <div class="game-row" id="btn-enter-bird">
+        <div class="game-row-num">02</div>
+        <div class="game-row-info">
+          <div class="game-row-name">文具飞行</div>
+          <div class="game-row-desc">反应速度 · 节奏感 · 专注</div>
+        </div>
+        <div class="game-row-play">PLAY</div>
+      </div>
     </div>
     <div class="home-version">v 2.0</div>
   </div>
@@ -703,6 +711,10 @@ document.getElementById('btn-enter-schulte').addEventListener('click', () => {
   getAC(); // warm up AudioContext on click
   renderLevels();
   showPage('page-levels');
+});
+
+document.getElementById('btn-enter-bird').addEventListener('click', () => {
+  window.location.href = 'bird.html';
 });
 
 // ══════════════════════════════════════
