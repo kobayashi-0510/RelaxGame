@@ -152,7 +152,7 @@ html,body{height:100%;background:#fff;font-family:'Helvetica Neue',PingFang SC,A
     <div style="width:60px;"></div>
   </div>
   <div class="levels-inner">
-    <div class="levels-progress" id="levels-progress-top">已通关 0 / 10 关</div>
+    <div class="levels-progress" id="levels-progress-top">已通关 0 / 20 关</div>
     <div class="levels-grid" id="levels-grid"></div>
     <button class="btn-reset-all hidden" id="btn-reset-all">重置进度</button>
   </div>
@@ -220,25 +220,124 @@ function writeSave(s){ localStorage.setItem(SAVE_KEY, JSON.stringify(s)); }
 function resetSave(){ writeSave({maxUnlocked:1,best:{}}); }
 
 // ══════════════════════════════════════
-//  LEVELS
+//  LEVELS (20关 · 程序化生成 beatmap + melody)
 // ══════════════════════════════════════
-// circles:       total circles to hit this level
-// spawnInterval: seconds between each new circle appearing
-// perfectWindow: ms window for PERFECT rating (good = 2×, miss = lifetime expired)
-// lifetime:      seconds a circle lives before it shrinks away (missed)
-// bpm:           visual pulse speed — ring expands at this tempo
-const LEVELS = [
-  { id:1,  name:'初识节拍', circles:9,  spawnInterval:3.0, perfectWindow:200, lifetime:3.0, bpm:60,  desc:'感受节拍的韵律' },
-  { id:2,  name:'稳步前行', circles:14, spawnInterval:2.8, perfectWindow:185, lifetime:2.8, bpm:70,  desc:'稍快的脚步' },
-  { id:3,  name:'渐入佳境', circles:18, spawnInterval:2.6, perfectWindow:170, lifetime:2.6, bpm:75,  desc:'找到节拍的感觉' },
-  { id:4,  name:'跟上节奏', circles:24, spawnInterval:2.4, perfectWindow:155, lifetime:2.4, bpm:80,  desc:'不能慢下来' },
-  { id:5,  name:'心流时刻', circles:31, spawnInterval:2.2, perfectWindow:140, lifetime:2.2, bpm:85,  desc:'进入专注状态' },
-  { id:6,  name:'精准打击', circles:39, spawnInterval:2.0, perfectWindow:125, lifetime:2.0, bpm:90,  desc:'每一击都要准' },
-  { id:7,  name:'高速律动', circles:49, spawnInterval:1.8, perfectWindow:115, lifetime:1.8, bpm:95,  desc:'反应要更快' },
-  { id:8,  name:'极限节拍', circles:61, spawnInterval:1.6, perfectWindow:105, lifetime:1.6, bpm:100, desc:'毫秒级的判断' },
-  { id:9,  name:'天才时刻', circles:72, spawnInterval:1.5, perfectWindow:95,  lifetime:1.5, bpm:105, desc:'不容丝毫分心' },
-  { id:10, name:'节拍大师', circles:84, spawnInterval:1.4, perfectWindow:85,  lifetime:1.4, bpm:110, desc:'最终的节拍考验' },
+const LV_DEFS = [
+  {id: 1,name:'雨夜思绪',desc:'感受节拍的韵律',bpm: 62,style:'min',lifetime:3.0,ringWidth:22,circles:12},
+  {id: 2,name:'晨光流淌',desc:'稍快的脚步',    bpm: 64,style:'min',lifetime:2.9,ringWidth:20,circles:14},
+  {id: 3,name:'忧郁低语',desc:'找到节拍的感觉',bpm: 66,style:'min',lifetime:2.8,ringWidth:18,circles:16},
+  {id: 4,name:'琴声悠扬',desc:'不能慢下来',    bpm: 68,style:'min',lifetime:2.6,ringWidth:16,circles:18},
+  {id: 5,name:'夜的尽头',desc:'进入专注状态',  bpm: 72,style:'min',lifetime:2.5,ringWidth:16,circles:20},
+  {id: 6,name:'花之舞步',desc:'每一击都要准',  bpm:100,style:'maj',lifetime:2.4,ringWidth:15,circles:24},
+  {id: 7,name:'春风轻盈',desc:'反应要更快',    bpm:103,style:'maj',lifetime:2.2,ringWidth:13,circles:28},
+  {id: 8,name:'蝶影翩跹',desc:'毫秒级的判断',  bpm:106,style:'maj',lifetime:2.0,ringWidth:12,circles:32},
+  {id: 9,name:'花园漫步',desc:'不容丝毫分心',  bpm:110,style:'maj',lifetime:1.9,ringWidth:11,circles:36},
+  {id:10,name:'盛开时分',desc:'花之舞的高潮',  bpm:114,style:'maj',lifetime:1.8,ringWidth:10,circles:40},
+  {id:11,name:'电光火石',desc:'感受电流的速度',bpm:128,style:'ele',lifetime:1.7,ringWidth: 9,circles:44},
+  {id:12,name:'脉冲震动',desc:'跟上脉冲节奏',  bpm:132,style:'ele',lifetime:1.65,ringWidth:8,circles:48},
+  {id:13,name:'数字风暴',desc:'数据洪流中的拍点',bpm:136,style:'ele',lifetime:1.6,ringWidth:8,circles:52},
+  {id:14,name:'超频节拍',desc:'超越极限的速度', bpm:140,style:'ele',lifetime:1.5,ringWidth:8,circles:56},
+  {id:15,name:'疾风骤雨',desc:'风雨中的节拍师',bpm:144,style:'ele',lifetime:1.4,ringWidth: 7,circles:60},
+  {id:16,name:'极速冲击',desc:'连打的开始',    bpm:152,style:'ele',lifetime:1.2,ringWidth: 7,circles:65},
+  {id:17,name:'音速突破',desc:'突破音速之壁',  bpm:158,style:'ele',lifetime:1.1,ringWidth: 6,circles:70},
+  {id:18,name:'量子颤动',desc:'量子态的节拍',  bpm:164,style:'ele',lifetime:1.0,ringWidth: 6,circles:76},
+  {id:19,name:'黑洞引力',desc:'无法逃脱的拍点',bpm:170,style:'ele',lifetime:0.95,ringWidth:5,circles:82},
+  {id:20,name:'宇宙节拍',desc:'宇宙尺度的考验',bpm:176,style:'ele',lifetime:0.9,ringWidth: 5,circles:88},
 ];
+
+// 音阶 (12音, deg 0-11)
+const SCALE_MIN=[246.94,261.63,293.66,329.63,349.23,392.00,440.00,493.88,523.25,587.33,659.25,698.46];
+const SCALE_MAJ=[261.63,293.66,329.63,349.23,392.00,440.00,493.88,523.25,587.33,659.25,698.46,783.99];
+const SCALE_ELE=[329.63,349.23,392.00,440.00,493.88,523.25,587.33,659.25,698.46,783.99,880.00,987.77];
+
+// 乐句 [[deg,beats], ...] — 小调忧郁，大调附点，电子递进
+const PH_MIN=[
+  [[2,2],[1,1],[0,1],[1,2],[2,2]],
+  [[4,2],[3,1],[2,1],[3,2],[4,2]],
+  [[5,2],[4,1],[5,1],[6,2],[7,2]],
+  [[7,1],[6,1],[5,1],[4,1],[3,2],[2,2]],
+  [[9,2],[8,1],[7,1],[6,2],[4,2]],
+  [[2,1],[3,1],[4,2],[2,1],[1,1],[0,2]],
+];
+const PH_MAJ=[
+  [[4,1.5],[5,0.5],[7,1],[6,1],[4,1.5],[2,0.5],[4,2]],
+  [[7,1.5],[8,0.5],[7,1],[5,1],[4,1.5],[2,0.5],[0,2]],
+  [[2,1],[4,1],[5,1],[7,1],[9,1.5],[7,0.5],[9,2]],
+  [[11,1.5],[9,0.5],[7,1],[5,1],[4,2],[2,2]],
+  [[0,1],[2,1],[4,1.5],[2,0.5],[5,1],[7,1],[9,2]],
+];
+const PH_ELE=[
+  [[7,1],[7,0.5],[9,0.5],[8,1],[7,1],[5,1],[4,1],[6,1]],
+  [[9,0.5],[9,0.5],[11,1],[9,1],[7,1],[7,0.5],[5,0.5],[7,2]],
+  [[4,1],[5,0.5],[7,0.5],[8,1],[9,1],[8,0.5],[7,0.5],[9,1],[7,1]],
+  [[11,0.5],[11,0.5],[9,1],[8,1],[7,1],[5,1],[4,2]],
+];
+
+// 低音根音 (Am F C G / C G Am F / A A G C)
+const PROG_MIN=[110.00,87.31,130.81,98.00];
+const PROG_MAJ=[130.81,98.00,110.00,87.31];
+const PROG_ELE=[110.00,110.00,98.00,130.81];
+
+function buildLevels(){
+  return LV_DEFS.map(d=>{
+    const beat=60/d.bpm;
+    const scale  =d.style==='min'?SCALE_MIN:d.style==='maj'?SCALE_MAJ:SCALE_ELE;
+    const phrases=d.style==='min'?PH_MIN   :d.style==='maj'?PH_MAJ   :PH_ELE;
+    const prog   =d.style==='min'?PROG_MIN :d.style==='maj'?PROG_MAJ :PROG_ELE;
+
+    // 前奏节拍数
+    const intro=d.bpm<90?4:8;
+
+    // beatmap: 圆圈出现时间, 严格落在节拍格点
+    // 1-2关每小节1个; 3-15关每小节2个(1、3拍); 16-20关每小节3个(1、2、3拍)
+    const pat=d.id<=2?[0]:(d.id>=16?[0,1,2]:[0,2]);
+    const beatmap=[];let bar=0;
+    while(beatmap.length<d.circles){
+      for(let k=0;k<pat.length&&beatmap.length<d.circles;k++){
+        beatmap.push(+((intro+bar*4+pat[k])*beat).toFixed(3));
+      }
+      bar++;
+    }
+    const lastT=beatmap[beatmap.length-1];
+    const endT=lastT+d.lifetime+1.5;
+
+    // melody: 乐句循环拼接
+    const melody=[];let t=0,pi=0;
+    while(t<endT-0.3){
+      const ph=phrases[pi%phrases.length];
+      for(const[deg,len]of ph){
+        melody.push({freq:scale[deg],dur:+(len*beat*0.90).toFixed(3),time:+t.toFixed(3)});
+        t+=len*beat;
+      }
+      pi++;
+    }
+
+    // bass: 和弦根音
+    const bassStep=d.bpm>=100?1:2;
+    const bass=[];
+    for(let b=0;b*beat<endT-0.1;b+=bassStep){
+      const root=prog[Math.floor(b/8)%prog.length];
+      bass.push({freq:root,dur:+(bassStep*beat*0.8).toFixed(3),time:+(b*beat).toFixed(3)});
+    }
+
+    // kicks/hats (仅电子/大调风格)
+    const kicks=[],hats=[];
+    if(d.style!=='min'){
+      for(let b=0;b*beat<endT-0.1;b++){
+        const bt=+(b*beat).toFixed(3),pos=b%4;
+        if(pos===0||pos===2) kicks.push(bt);
+        if(d.style==='ele'){
+          hats.push(bt);
+          if(d.id>=16) hats.push(+(bt+beat/2).toFixed(3));
+        }
+      }
+    }
+    return Object.assign({},d,{beat,beatmap,melody,bass,kicks,hats});
+  });
+}
+const LEVELS=buildLevels();
+
+
 
 // ══════════════════════════════════════
 //  PAGE SYSTEM
@@ -349,6 +448,7 @@ let G=null, rafId=null, lastTs=null;
 
 function stopGame(){
   if(rafId){ cancelAnimationFrame(rafId); rafId=null; }
+  stopMusic();
   lastTs=null; G=null;
 }
 
@@ -369,7 +469,7 @@ function makeCircleQueue(lv, r){
     const cx = margin + r()*(CW - margin*2);
     const cy = margin + r()*(CH - margin*2);
     const radius = 28 + r()*20;
-    queue.push({ cx, cy, r:radius, spawnTime: i*lv.spawnInterval, lifetime:lv.lifetime, hit:false, hitTime:0 });
+    queue.push({ cx, cy, r:radius, spawnTime: lv.beatmap[i], lifetime:lv.lifetime, ringWidth:lv.ringWidth, hit:false, hitTime:0 });
   }
   return queue;
 }
@@ -438,6 +538,36 @@ function playWin(){
   });
 }
 
+// ── 背景音乐: 按 AudioContext 时钟一次性预调度全部音符 ──
+let _music=null;
+function startMusic(lv){
+  const ac=getAC(); if(!ac) return;
+  if(ac.state==='suspended') ac.resume();
+  const t0=ac.currentTime+0.06;
+  const nodes=[];
+  const note=(freq,dur,time,type,vol,atk)=>{
+    const o=ac.createOscillator(), g=ac.createGain();
+    o.connect(g); g.connect(ac.destination);
+    o.type=type; o.frequency.value=freq;
+    const t=t0+time, len=Math.max(dur,0.05);
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.linearRampToValueAtTime(vol,t+(atk||0.015));
+    g.gain.exponentialRampToValueAtTime(0.0001,t+len);
+    o.start(t); o.stop(t+len+0.05);
+    nodes.push(o);
+  };
+  lv.melody.forEach(n=>note(n.freq,n.dur,n.time,'triangle',0.10,0.012));
+  lv.bass.forEach(n=>note(n.freq,n.dur,n.time,'sine',0.075,0.02));
+  lv.kicks.forEach(t=>note(85,0.12,t,'sine',0.16,0.001));
+  lv.hats.forEach(t=>note(5800,0.035,t,'square',0.012,0.001));
+  _music={nodes};
+}
+function stopMusic(){
+  if(!_music) return;
+  _music.nodes.forEach(o=>{ try{o.stop();}catch(e){} });
+  _music=null;
+}
+
 // ══════════════════════════════════════
 //  GAME LOOP
 // ══════════════════════════════════════
@@ -477,7 +607,9 @@ function startLevel(levelId){
   document.getElementById('gm-score').textContent='0';
   showPage('page-game');
   startCountdown(()=>{
+    startMusic(lv);
     G.running=true;
+    G.elapsed=0;
     lastTs=null;
     rafId=requestAnimationFrame(gameLoop);
   });
@@ -499,10 +631,14 @@ function gameLoop(ts){
   }
 
   // ── expire circles ──
+  // Miss = outer ring has shrunk fully past the inner band.
   G.activeCircles.forEach(c=>{
     if(c.hit) return;
     const age=G.elapsed - c.spawnTime;
-    if(age >= c.lifetime){
+    const progress=age / c.lifetime;
+    const bandOuter = c.r + c.ringWidth;
+    const outerR = Math.max(0, bandOuter * 2 * (1 - progress));
+    if(outerR < c.r * 0.1){ // outer ring has shrunk well past the inner band
       c.hit='miss';
       c.hitTime=G.elapsed;
       G.missCount++;
@@ -562,22 +698,35 @@ function onTap(px, py){
     return;
   }
 
-  // judge timing: how close to the ideal moment (center of lifetime)?
-  const age=G.elapsed - hit.spawnTime;
-  const idealTime = hit.lifetime * 0.5; // ideal hit = halfway through lifetime
-  const diff=Math.abs(age - idealTime)*1000; // ms
+  // judge timing:
+  // outerR shrinks from 2*bandOuter → 0 over `lifetime` seconds.
+  // PERFECT zone: outerR is inside the ring band [innerR, bandOuter].
+  // GOOD (early): outerR is still outside the band.
+  // LATE (past): outerR has already passed through the band.
+  const age = G.elapsed - hit.spawnTime;
+  const progress = Math.min(age / hit.lifetime, 1);
+  const innerR   = hit.r;
+  const bandOuter= innerR + hit.ringWidth;
+  const outerR   = Math.max(0, bandOuter * 2 * (1 - progress));
+  const inBand   = outerR >= innerR && outerR <= bandOuter;
+  const pastBand = outerR < innerR; // already passed through the band
 
-  hit.hitTime=G.elapsed;
+  hit.hitTime = G.elapsed;
   G.combo++;
-  if(G.combo>G.maxCombo) G.maxCombo=G.combo;
+  if(G.combo > G.maxCombo) G.maxCombo = G.combo;
 
-  if(diff <= G.lv.perfectWindow){
+  if(inBand){
     hit.hit='perfect';
     const pts=100+(G.combo>1?Math.min(G.combo*5,50):0);
     G.score+=pts; G.perfectCount++;
     playPerfect();
     addFeedback('PERFECT', hit.cx, hit.cy-10, '#111');
     if(G.combo>1) addFeedback('×'+G.combo, hit.cx, hit.cy+18, '#aaa');
+  } else if(pastBand){
+    hit.hit='good';
+    G.score+=20; G.goodCount++;
+    playGood();
+    addFeedback('LATE', hit.cx, hit.cy-10, '#bbb');
   } else {
     hit.hit='good';
     G.score+=50; G.goodCount++;
@@ -678,46 +827,63 @@ function drawCircle(c){
     ctx.lineWidth=2-hitAge*4; ctx.stroke();
 
   } else {
-    // active circle: outer ring shrinks inward as lifetime ticks
-    // outer ring starts at 2× radius and shrinks to 1× — tap when they align
-    const outerR=c.r*(2-progress); // shrinks from 2r to 1r
-    const innerR=c.r;
+    // ── active circle ──
+    // Layout:
+    //   innerR      = base circle radius (solid center area)
+    //   bandOuter   = innerR + ringWidth  (outer edge of the target band)
+    //   outerR      = shrinking ring, starts at bandOuter*2, ends at 0
+    //
+    // PERFECT zone = when outerR is inside [innerR, bandOuter]
+    const innerR   = c.r;
+    const ringW    = c.ringWidth;
+    const bandOuter= innerR + ringW;
+    // outer ring shrinks from 2*bandOuter → 0 over the lifetime
+    const outerR   = Math.max(0, bandOuter * 2 * (1 - progress));
+    const inBand   = outerR >= innerR && outerR <= bandOuter;
+    const nearBand = outerR <= bandOuter + ringW * 2; // approaching ramp
 
-    // how close is the outer ring to the inner circle?
-    const gap=outerR-innerR;           // 0 when perfectly aligned
-    const perfectFraction=G.lv.perfectWindow/1000/c.lifetime;
-    const perfectGap=c.r*perfectFraction*2; // gap distance that counts as perfect
-    const inPerfect=gap<=perfectGap;
-    const nearPerfect=gap<=perfectGap*2.5; // broader "approaching" zone
+    // ① inner solid circle (always white — it's inside the target band)
+    ctx.beginPath(); ctx.arc(c.cx, c.cy, innerR, 0, Math.PI*2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.stroke();
 
-    // inner circle — fills dark when outer ring is in perfect zone
-    ctx.beginPath(); ctx.arc(c.cx,c.cy,innerR,0,Math.PI*2);
-    if(inPerfect){
-      ctx.fillStyle='#111';            // solid black fill = HIT NOW
-    } else if(nearPerfect){
-      const t=1-(gap-perfectGap)/(perfectGap*1.5);
-      ctx.fillStyle=`rgba(0,0,0,${(t*0.6).toFixed(2)})`; // ramps up
+    // ② target band — the PERFECT zone, drawn as a filled annulus
+    //    color ramps from light grey → solid black as outer ring approaches
+    ctx.beginPath();
+    ctx.arc(c.cx, c.cy, bandOuter, 0, Math.PI*2, false);
+    ctx.arc(c.cx, c.cy, innerR,    0, Math.PI*2, true);  // inner cutout
+    if(inBand){
+      ctx.fillStyle = '#111'; // solid black = outer ring is inside band right now
+    } else if(nearBand){
+      const t = 1 - (outerR - bandOuter) / (ringW * 2);
+      ctx.fillStyle = `rgba(0,0,0,${(t * 0.55).toFixed(2)})`;
     } else {
-      ctx.fillStyle='#fff';
+      ctx.fillStyle = 'rgba(0,0,0,0.08)'; // always visible as a subtle ring
     }
     ctx.fill();
-    ctx.strokeStyle='#111'; ctx.lineWidth=inPerfect?2.5:1.5; ctx.stroke();
+    // band border lines
+    ctx.beginPath(); ctx.arc(c.cx, c.cy, bandOuter, 0, Math.PI*2);
+    ctx.strokeStyle = inBand ? '#111' : 'rgba(0,0,0,0.25)';
+    ctx.lineWidth = inBand ? 2 : 1; ctx.stroke();
+    ctx.beginPath(); ctx.arc(c.cx, c.cy, innerR, 0, Math.PI*2);
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.stroke();
 
-    // center dot
-    ctx.beginPath(); ctx.arc(c.cx,c.cy,3,0,Math.PI*2);
-    ctx.fillStyle=inPerfect?'#fff':'#111'; ctx.fill();
+    // ③ center dot
+    ctx.beginPath(); ctx.arc(c.cx, c.cy, 3, 0, Math.PI*2);
+    ctx.fillStyle = '#111'; ctx.fill();
 
-    // outer shrinking ring — thickens and turns solid when in perfect zone
-    ctx.beginPath(); ctx.arc(c.cx,c.cy,outerR,0,Math.PI*2);
-    if(inPerfect){
-      ctx.strokeStyle='#111';
-      ctx.lineWidth=3.5;
-    } else {
-      const ringAlpha=0.25+progress*0.6;
-      ctx.strokeStyle=`rgba(17,17,17,${ringAlpha})`;
-      ctx.lineWidth=2;
+    // ④ outer shrinking ring — thickens as it enters the band
+    if(outerR > innerR * 0.5){
+      ctx.beginPath(); ctx.arc(c.cx, c.cy, outerR, 0, Math.PI*2);
+      if(inBand){
+        ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
+      } else {
+        const alpha = 0.2 + progress * 0.65;
+        ctx.strokeStyle = `rgba(17,17,17,${alpha.toFixed(2)})`; ctx.lineWidth = 2;
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
   }
 
   ctx.restore();
@@ -735,7 +901,7 @@ function drawHUD(){
   ctx.font='13px Helvetica Neue,PingFang SC,sans-serif';
   ctx.fillStyle='#aaa';
   ctx.textAlign='left';
-  const timeLeft=Math.max(0, lv.circles*lv.spawnInterval + 2 - G.elapsed);
+  const timeLeft=Math.max(0, lv.beatmap[lv.beatmap.length-1] + lv.lifetime + 1 - G.elapsed);
   ctx.fillText('⏱ '+timeLeft.toFixed(1)+'s', 14, 24);
   ctx.textAlign='right';
   ctx.fillText(done+' / '+total, CW-14, 24);
