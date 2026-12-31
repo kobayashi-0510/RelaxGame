@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>重力迷宫</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;background:#fff;font-family:'Helvetica Neue',PingFang SC,Arial,sans-serif;overflow:hidden;touch-action:none;}
+
+/* ── pages ── */
+.page{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fff;transition:opacity 0.2s;}
+.page:not(.active){opacity:0;pointer-events:none;}
+
+/* ── topbar ── */
+.topbar{width:100%;display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:52px;border-bottom:1px solid #f0f0f0;flex-shrink:0;}
+.topbar-back{font-size:13px;color:#aaa;cursor:pointer;letter-spacing:0.05em;}
+.topbar-back:hover{color:#111;}
+.topbar-center{font-size:13px;letter-spacing:0.2em;color:#111;}
+
+/* ── home ── */
+.home-inner{width:100%;max-width:360px;padding:60px 32px 40px;display:flex;flex-direction:column;align-items:center;}
+.home-icon{font-size:36px;margin-bottom:16px;line-height:1;}
+.home-title{font-size:22px;font-weight:300;letter-spacing:0.25em;margin-bottom:8px;color:#111;}
+.home-sub{font-size:11px;color:#aaa;letter-spacing:0.15em;margin-bottom:36px;}
+.home-divider{width:100%;border:none;border-top:1px solid #e8e8e8;margin-bottom:0;}
+.game-list{width:100%;}
+.game-row{display:flex;align-items:center;padding:18px 0;border-bottom:1px solid #f0f0f0;cursor:pointer;transition:opacity 0.15s;}
+.game-row:hover{opacity:0.6;}
+.game-row-num{font-size:11px;color:#ccc;letter-spacing:0.1em;width:28px;flex-shrink:0;}
+.game-row-info{flex:1;}
+.game-row-name{font-size:15px;color:#111;margin-bottom:3px;}
+.game-row-desc{font-size:11px;color:#aaa;letter-spacing:0.05em;}
+.game-row-play{font-size:11px;color:#aaa;letter-spacing:0.15em;}
+.home-version{margin-top:48px;font-size:10px;color:#ccc;letter-spacing:0.2em;}
+
+/* ── level select ── */
+.levels-inner{width:100%;max-width:360px;flex:1;overflow-y:auto;padding:24px 24px 40px;}
+.levels-progress{font-size:12px;color:#aaa;letter-spacing:0.08em;text-align:center;margin-bottom:28px;}
+.levels-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;row-gap:14px;}
+.lv-btn{aspect-ratio:1;border:1px solid #e8e8e8;border-radius:6px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;color:#111;cursor:pointer;transition:background .15s,border-color .15s,color .15s;position:relative;user-select:none;}
+.lv-btn:hover:not(.locked){border-color:#111;}
+.lv-btn.locked{background:#f7f7f7;color:#ccc;cursor:default;}
+.lv-btn.current{border-color:#111;font-weight:600;}
+.lv-btn.completed{background:#111;color:#fff;border-color:#111;}
+.lv-btn .lv-star{position:absolute;top:4px;right:5px;font-size:7px;color:#ccc;letter-spacing:-1px;}
+.lv-btn.completed .lv-star{color:#fff;opacity:0.6;}
+.btn-reset-all{display:block;margin:40px auto 0;background:none;border:1px solid #ddd;color:#aaa;font-size:12px;letter-spacing:0.1em;padding:10px 24px;border-radius:4px;cursor:pointer;transition:border-color .15s,color .15s;}
+.btn-reset-all:hover{border-color:#111;color:#111;}
+.hidden{display:none!important;}
+
+/* ── game page ── */
+#page-game{flex-direction:column;justify-content:flex-start;}
+.game-topbar{width:100%;display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:52px;border-bottom:1px solid #f0f0f0;flex-shrink:0;}
+.game-topbar-title{font-size:13px;letter-spacing:0.2em;color:#111;}
+.game-topbar-right{display:flex;gap:16px;align-items:center;}
+.gm-score-label{font-size:11px;color:#aaa;letter-spacing:0.08em;}
+.gm-score{font-size:16px;font-weight:600;color:#111;min-width:28px;text-align:right;}
+.game-canvas-wrap{flex:1;width:100%;position:relative;overflow:hidden;}
+#gameCanvas{display:block;width:100%;height:100%;touch-action:none;}
+
+/* ── result overlay ── */
+.result-overlay{position:fixed;inset:0;background:rgba(255,255,255,0.96);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;}
+.result-emoji{font-size:48px;margin-bottom:12px;line-height:1;}
+.result-title{font-size:14px;letter-spacing:0.25em;color:#aaa;margin-bottom:8px;}
+.result-score-big{font-size:72px;font-weight:200;color:#111;line-height:1;margin-bottom:4px;}
+.result-sub{font-size:11px;color:#aaa;letter-spacing:0.08em;margin-bottom:4px;}
+.result-stars{font-size:18px;letter-spacing:4px;color:#111;margin-bottom:36px;}
+.result-label{font-size:11px;color:#ccc;letter-spacing:0.15em;margin-bottom:36px;}
+.rbtn-row{display:flex;gap:12px;}
+.rbtn{padding:12px 28px;border:1px solid #e8e8e8;border-radius:4px;background:#fff;font-size:12px;letter-spacing:0.1em;color:#111;cursor:pointer;transition:border-color .15s,background .15s,color .15s;}
+.rbtn:hover{border-color:#111;}
+.rbtn.primary{background:#111;color:#fff;border-color:#111;}
+.rbtn.primary:hover{background:#333;}
+
+/* ── countdown ── */
+.countdown-overlay{position:fixed;inset:0;background:rgba(255,255,255,0.9);display:flex;align-items:center;justify-content:center;z-index:50;}
+.countdown-num{font-size:96px;font-weight:200;color:#111;animation:cdfade 0.6s ease;}
+@keyframes cdfade{from{opacity:0;transform:scale(1.4);}to{opacity:1;transform:scale(1);}}
+
+/* ── modal ── */
+.modal-overlay{position:fixed;inset:0;background:rgba(255,255,255,0.92);display:flex;align-items:center;justify-content:center;z-index:200;}
+.modal-box{background:#fff;border:1px solid #e8e8e8;border-radius:8px;padding:32px 28px;width:260px;text-align:center;}
+.modal-title{font-size:15px;color:#111;margin-bottom:8px;}
+.modal-sub{font-size:12px;color:#aaa;margin-bottom:24px;line-height:1.6;}
+.modal-btns{display:flex;gap:10px;justify-content:center;}
+.modal-btn{padding:10px 24px;border:1px solid #e8e8e8;border-radius:4px;background:#fff;font-size:12px;letter-spacing:0.08em;color:#111;cursor:pointer;}
+.modal-btn.confirm{background:#111;color:#fff;border-color:#111;}
+
+/* ── toast ── */
+#toast{position:fixed;bottom:48px;left:50%;transform:translateX(-50%);background:#111;color:#fff;font-size:12px;padding:8px 20px;border-radius:20px;letter-spacing:0.08em;z-index:300;transition:opacity .3s;}
+#toast.hidden{opacity:0;pointer-events:none;}
+
+@media(max-width:480px){
+  .topbar{padding:0 18px;}
+  .home-inner{padding:48px 20px;}
+  .levels-grid{grid-template-columns:repeat(5,1fr);gap:6px;}
+}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<div class="page active" id="page-home">
+  <div class="home-inner">
+    <div class="home-icon">◎</div>
+    <div class="home-title">训 练 场</div>
+    <div class="home-sub">专注力训练集合</div>
+    <hr class="home-divider">
+    <div class="game-list">
+      <div class="game-row" id="btn-to-schulte">
+        <div class="game-row-num">01</div>
+        <div class="game-row-info">
+          <div class="game-row-name">舒尔特训练</div>
+          <div class="game-row-desc">视野扩展 · 专注力 · 反应速度</div>
+        </div>
+        <div class="game-row-play">PLAY</div>
+      </div>
+      <div class="game-row" id="btn-to-bird">
+        <div class="game-row-num">02</div>
+        <div class="game-row-info">
+          <div class="game-row-name">文具飞行</div>
+          <div class="game-row-desc">反应速度 · 节奏感 · 专注</div>
+        </div>
+        <div class="game-row-play">PLAY</div>
+      </div>
+      <div class="game-row" id="btn-to-rhythm">
+        <div class="game-row-num">03</div>
+        <div class="game-row-info">
+          <div class="game-row-name">节拍点击</div>
+          <div class="game-row-desc">节奏感 · 时机判断 · 专注</div>
+        </div>
+        <div class="game-row-play">PLAY</div>
+      </div>
+      <div class="game-row" id="btn-enter-gravity">
+        <div class="game-row-num">04</div>
+        <div class="game-row-info">
+          <div class="game-row-name">重力迷宫</div>
+          <div class="game-row-desc">重力翻转 · 路径判断 · 精准控制</div>
+        </div>
+        <div class="game-row-play">PLAY</div>
+      </div>
+    </div>
+    <div class="home-version">v 1.0</div>
+  </div>
+</div>
+
+<!-- LEVEL SELECT -->
+<div class="page" id="page-levels">
+  <div class="topbar">
+    <div class="topbar-back" id="btn-levels-back">← 返回</div>
+    <div class="topbar-center">重力迷宫</div>
+    <div style="width:60px;"></div>
+  </div>
+  <div class="levels-inner">
+    <div class="levels-progress" id="levels-progress-top">已通关 0 / 10 关</div>
+    <div class="levels-grid" id="levels-grid"></div>
+    <button class="btn-reset-all hidden" id="btn-reset-all">重置进度</button>
+  </div>
+</div>
+
+<!-- GAME -->
+<div class="page" id="page-game">
+  <div class="game-topbar">
+    <div class="topbar-back" id="btn-game-back">← 返回</div>
+    <div class="game-topbar-title" id="game-topbar-title">LEVEL 01</div>
+    <div class="game-topbar-right">
+      <span class="gm-score-label">得分</span>
+      <span class="gm-score" id="gm-score">0</span>
+    </div>
+  </div>
+  <div class="game-canvas-wrap" id="canvas-wrap">
+    <canvas id="gameCanvas"></canvas>
+  </div>
+</div>
+
+<!-- RESULT -->
+<div class="result-overlay hidden" id="result-overlay">
+  <div class="result-emoji" id="result-emoji">◉</div>
+  <div class="result-title" id="result-title">CLEARED</div>
+  <div class="result-score-big" id="result-score-big">0</div>
+  <div class="result-sub">得分</div>
+  <div class="result-stars" id="result-stars">★★★</div>
+  <div class="result-label" id="result-label">LEVEL 01 · 初见重力</div>
+  <div class="rbtn-row">
+    <button class="rbtn" id="rbtn-home">关卡列表</button>
+    <button class="rbtn" id="rbtn-replay">从头再来</button>
+    <button class="rbtn primary" id="rbtn-next">下一关 →</button>
+  </div>
+</div>
+
+<!-- COUNTDOWN -->
+<div class="countdown-overlay hidden" id="countdown-overlay">
+  <div class="countdown-num" id="countdown-num">3</div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay hidden" id="modal-overlay">
+  <div class="modal-box">
+    <div class="modal-title" id="modal-title">确认</div>
+    <div class="modal-sub" id="modal-sub"></div>
+    <div class="modal-btns">
+      <button class="modal-btn" id="modal-cancel">取消</button>
+      <button class="modal-btn confirm" id="modal-confirm">确定</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script>
+// ══════════════════════════════════════
+//  SAVE
+// ══════════════════════════════════════
+const SAVE_KEY = 'gravity_v1';
+function loadSave(){
+  try{ return JSON.parse(localStorage.getItem(SAVE_KEY))||{maxUnlocked:1,best:{}}; }
+  catch(e){ return {maxUnlocked:1,best:{}}; }
+}
+function writeSave(s){ localStorage.setItem(SAVE_KEY, JSON.stringify(s)); }
+function resetSave(){ writeSave({maxUnlocked:1,best:{}}); }
+
+// ══════════════════════════════════════
+//  LEVELS
+// ══════════════════════════════════════
+// wallW: corridor height in px at the 375px reference width
+// segments: number of stacked corridor segments (snake path)
+// moving: sliding obstacles inside corridors
+// flipLimit: max gravity flips (0 = unlimited)
+// timeLimit: seconds
+const LEVELS = [
+  { id:1,  name:'初见重力',  desc:'感受重力翻转',       wallW:48, segments:3,  moving:false, flipLimit:0,  timeLimit:40  },
+  { id:2,  name:'转角遇见',  desc:'学会在转角翻转',     wallW:44, segments:4,  moving:false, flipLimit:0,  timeLimit:50  },
+  { id:3,  name:'迂回通道',  desc:'三次翻转才能通过',   wallW:40, segments:5,  moving:false, flipLimit:0,  timeLimit:60  },
+  { id:4,  name:'有限翻转',  desc:'只有6次翻转机会',    wallW:38, segments:5,  moving:false, flipLimit:6,  timeLimit:60  },
+  { id:5,  name:'窄道挑战',  desc:'通道变窄，要更精准', wallW:34, segments:6,  moving:false, flipLimit:7,  timeLimit:70  },
+  { id:6,  name:'移动障碍',  desc:'障碍开始移动',       wallW:36, segments:6,  moving:true,  flipLimit:0,  timeLimit:80  },
+  { id:7,  name:'精准翻转',  desc:'翻转次数更少了',     wallW:32, segments:7,  moving:true,  flipLimit:7,  timeLimit:85  },
+  { id:8,  name:'迷宫深处',  desc:'更复杂的路径',       wallW:30, segments:8,  moving:true,  flipLimit:8,  timeLimit:95  },
+  { id:9,  name:'极限通道',  desc:'最窄的通道',         wallW:28, segments:9,  moving:true,  flipLimit:9,  timeLimit:110 },
+  { id:10, name:'重力大师',  desc:'终极重力挑战',       wallW:26, segments:10, moving:true,  flipLimit:10, timeLimit:120 },
+];
+
+// ══════════════════════════════════════
+//  PAGE SYSTEM / NAV
+// ══════════════════════════════════════
+function showPage(id){
+  document.querySelectorAll('.page').forEach(p=>{
+    p.classList.toggle('active', p.id===id);
+  });
+}
+document.getElementById('btn-to-schulte').addEventListener('click',()=>{ window.location.href='schulte.html'; });
+document.getElementById('btn-to-bird').addEventListener('click',()=>{ window.location.href='bird.html'; });
+document.getElementById('btn-to-rhythm').addEventListener('click',()=>{ window.location.href='rhythm.html'; });
+document.getElementById('btn-enter-gravity').addEventListener('click',()=>{
+  renderLevels(); showPage('page-levels');
+});
+document.getElementById('btn-levels-back').addEventListener('click',()=>{
+  stopGame(); showPage('page-home');
+});
+document.getElementById('btn-game-back').addEventListener('click',()=>{
+  showModal('退出本关？','当前进度将丢失。','退出',()=>{
+    stopGame();
+    document.getElementById('result-overlay').classList.add('hidden');
+    renderLevels(); showPage('page-levels');
+  });
+});
+
+// ══════════════════════════════════════
+//  LEVEL SELECT
+// ══════════════════════════════════════
+function starsOf(score){ return score>=800?3:score>=500?2:1; }
+function renderLevels(){
+  const save=loadSave();
+  const completed=Object.keys(save.best||{}).length;
+  document.getElementById('levels-progress-top').textContent=
+    '已通关 '+completed+' / '+LEVELS.length+' 关';
+  const grid=document.getElementById('levels-grid');
+  grid.innerHTML='';
+  LEVELS.forEach(lv=>{
+    const isUnlocked=lv.id<=save.maxUnlocked;
+    const isCompleted=save.best&&save.best[lv.id]!==undefined;
+    const isCurrent=lv.id===save.maxUnlocked&&!isCompleted;
+    const btn=document.createElement('button');
+    btn.className='lv-btn'+
+      (isCompleted?' completed':isCurrent?' current':'')+
+      (!isUnlocked?' locked':'');
+    btn.textContent=lv.id;
+    if(isCompleted&&save.best[lv.id]!==undefined){
+      const starEl=document.createElement('span');
+      starEl.className='lv-star';
+      starEl.textContent='★'.repeat(starsOf(save.best[lv.id]));
+      btn.appendChild(starEl);
+    }
+    if(isUnlocked) btn.addEventListener('click',()=>startLevel(lv.id));
+    grid.appendChild(btn);
+  });
+  const rb=document.getElementById('btn-reset-all');
+  if(completed===LEVELS.length) rb.classList.remove('hidden');
+  else rb.classList.add('hidden');
+}
+document.getElementById('btn-reset-all').addEventListener('click',()=>{
+  showModal('重置所有进度？','将清除全部通关记录，回到第 1 关。','重置',()=>{
+    resetSave(); renderLevels(); showToast('已重置');
+  });
+});
+
+// ══════════════════════════════════════
+//  CANVAS
+// ══════════════════════════════════════
+const canvas=document.getElementById('gameCanvas');
+const ctx=canvas.getContext('2d');
+let CW=375, CH=667;
+function resizeCanvas(){
+  const wrap=document.getElementById('canvas-wrap');
+  CW=wrap.clientWidth; CH=wrap.clientHeight;
+  canvas.width=CW; canvas.height=CH;
+}
+
+// ══════════════════════════════════════
+//  SEEDED RNG (mulberry32)
+// ══════════════════════════════════════
+function rng32(seed){
+  let s=seed>>>0;
+  return function(){
+    s+=0x6D2B79F5; let t=Math.imul(s^s>>>15,1|s);
+    t^=t+Math.imul(t^t>>>7,61|t);
+    return ((t^t>>>14)>>>0)/4294967296;
+  };
+}
+
+// ══════════════════════════════════════
+//  GAME STATE
+// ══════════════════════════════════════
+let G=null, rafId=null, lastTs=null;
+function stopGame(){
+  if(rafId){ cancelAnimationFrame(rafId); rafId=null; }
+  lastTs=null; G=null;
+}
+
+// ══════════════════════════════════════
+//  MAP GENERATION
+// ══════════════════════════════════════
+// Snake layout: horizontal corridors stacked top→bottom, joined by vertical
+// connectors that alternate right / left ends. The ball advances only while
+// gravity pulls it onto the wall that has the opening (floor of each corridor),
+// so flipping gravity up is how the player waits / paces the run.
+
+// ── NEW MAP: Z-corridor layout ──
+// Horizontal passages connected by vertical shafts.
+// Ball has NO auto-horizontal push — only gravity (vertical).
+// In a passage: ball rests on floor/ceiling, slides toward shaft via gentle push.
+// In a shaft: ball falls/rises freely — player must flip at the right moment
+// to land in the NEXT passage (not hit shaft bottom/top).
+function buildMap(lv, r){
+  const sc=CW/375;
+  const corrH=Math.max(lv.wallW*sc, 24*sc);
+  const marginX=18*sc;
+  const passW=CW-marginX*2;
+  const topY=68, bottomPad=52;
+  const usableH=CH-topY-bottomPad;
+  const n=lv.segments;
+  const shaftW=corrH;
+  const pitch=usableH/n;
+  const passH=corrH;
+
+  const passages=[];
+  for(let i=0;i<n;i++){
+    const y=topY+pitch*i+(pitch-passH)/2;
+    passages.push({ i, x:marginX, y, w:passW, h:passH, exitRight:(i%2===0) });
+  }
+
+  const shafts=[];
+  for(let i=0;i<n-1;i++){
+    const p=passages[i], q=passages[i+1];
+    const sx=p.exitRight ? (p.x+p.w-shaftW) : p.x;
+    shafts.push({ i, x:sx, y:p.y+p.h, w:shaftW, h:q.y-(p.y+p.h), exitRight:p.exitRight });
+  }
+
+  const rects=[
+    ...passages.map(p=>({x:p.x,y:p.y,w:p.w,h:p.h})),
+    ...shafts.map(s=>({x:s.x,y:s.y,w:s.w,h:s.h})),
+  ];
+
+  const last=passages[n-1];
+  const goalW=shaftW*1.2, goalH=passH;
+  // goal is at the exit end of the last passage
+  const goalX=last.exitRight ? last.x+last.w-goalW : last.x;
+  const goalY=last.y;
+
+  const obstacles=[];
+  if(lv.moving){
+    const ballR=Math.min(12*sc, corrH*0.32);
+    passages.forEach((p,pi)=>{
+      if(pi===n-1) return;
+      const ow=corrH*0.55, oh=Math.min(corrH*0.4, corrH-ballR*2-2*sc);
+      if(oh<4) return;
+      const clearance=shaftW+8*sc;
+      const minX=p.exitRight ? p.x+6*sc : p.x+clearance;
+      const maxX=p.exitRight ? p.x+p.w-clearance-ow : p.x+p.w-6*sc-ow;
+      if(maxX<=minX) return;
+      const onFloor=r()>0.5;
+      obstacles.push({
+        x:minX+r()*(maxX-minX),
+        y:onFloor ? p.y+p.h-oh : p.y,
+        w:ow, h:oh, minX, maxX,
+        speed:(55+r()*50)*sc, dir:(r()>0.5?1:-1), onFloor,
+      });
+    });
+  }
+
+  return { passages, shafts, rects, obstacles, corrH, shaftW, goalX, goalY, goalW, goalH };
+}
+
+function fits(x,y,R,rects){
+  for(let i=0;i<rects.length;i++){
+    const q=rects[i];
+    if(x-R>=q.x-0.8&&x+R<=q.x+q.w+0.8&&y-R>=q.y-0.8&&y+R<=q.y+q.h+0.8) return true;
+  }
+  return false;
+}
+
+// ══════════════════════════════════════
+//  AUDIO
+// ══════════════════════════════════════
+let _ac=null;
+function getAC(){
+  if(!_ac){ try{ _ac=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  return _ac;
+}
+document.addEventListener('touchstart',getAC,{once:true,passive:true});
+document.addEventListener('mousedown',getAC,{once:true});
+
+function playFlip(){
+  const ac=getAC(); if(!ac) return;
+  const o=ac.createOscillator(), g=ac.createGain();
+  o.connect(g); g.connect(ac.destination);
+  o.type='sine'; o.frequency.setValueAtTime(380,ac.currentTime);
+  o.frequency.exponentialRampToValueAtTime(820,ac.currentTime+0.07);
+  g.gain.setValueAtTime(0.08,ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.1);
+  o.start(); o.stop(ac.currentTime+0.1);
+}
+function playTick(){
+  const ac=getAC(); if(!ac) return;
+  const o=ac.createOscillator(), g=ac.createGain();
+  o.connect(g); g.connect(ac.destination);
+  o.type='triangle'; o.frequency.value=660;
+  g.gain.setValueAtTime(0.05,ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.07);
+  o.start(); o.stop(ac.currentTime+0.07);
+}
+function playGoal(){
+  const ac=getAC(); if(!ac) return;
+  [523,659,784,1047].forEach((f,i)=>{
+    const o=ac.createOscillator(), g=ac.createGain();
+    o.connect(g); g.connect(ac.destination);
+    o.type='triangle'; o.frequency.value=f;
+    const t=ac.currentTime+i*0.1;
+    g.gain.setValueAtTime(0.08,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+0.18);
+    o.start(t); o.stop(t+0.18);
+  });
+}
+function playHit(){
+  const ac=getAC(); if(!ac) return;
+  const o=ac.createOscillator(), g=ac.createGain();
+  o.connect(g); g.connect(ac.destination);
+  o.type='sawtooth'; o.frequency.setValueAtTime(220,ac.currentTime);
+  o.frequency.exponentialRampToValueAtTime(60,ac.currentTime+0.25);
+  g.gain.setValueAtTime(0.15,ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.25);
+  o.start(); o.stop(ac.currentTime+0.25);
+}
+function playDenied(){
+  const ac=getAC(); if(!ac) return;
+  const o=ac.createOscillator(), g=ac.createGain();
+  o.connect(g); g.connect(ac.destination);
+  o.type='square'; o.frequency.value=140;
+  g.gain.setValueAtTime(0.04,ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.08);
+  o.start(); o.stop(ac.currentTime+0.08);
+}
+
+// ══════════════════════════════════════
+//  DRAWING
+// ══════════════════════════════════════
+function drawMap(map){
+  ctx.save();
+  // fill every passable rect
+  map.rects.forEach(r=>{
+    ctx.fillStyle='#fafafa';
+    ctx.fillRect(r.x,r.y,r.w,r.h);
+  });
+
+  ctx.strokeStyle='#111'; ctx.lineWidth=1.5;
+
+  // passage walls — leave gaps where shafts open
+  map.passages.forEach((p,i)=>{
+    const inS  = i>0 ? map.shafts[i-1] : null;   // shaft entering from above
+    const outS = i<map.passages.length-1 ? map.shafts[i] : null; // shaft leaving below
+
+    // top edge (gap where inS is)
+    const topSegs  = inS  ? [[p.x,inS.x],[inS.x+inS.w,p.x+p.w]] : [[p.x,p.x+p.w]];
+    // bottom edge (gap where outS is)
+    const botSegs  = outS ? [[p.x,outS.x],[outS.x+outS.w,p.x+p.w]] : [[p.x,p.x+p.w]];
+
+    ctx.beginPath();
+    [...topSegs,...botSegs].forEach(([a,b])=>{
+      if(b>a){ ctx.moveTo(a,p.y); ctx.lineTo(b,p.y); }
+      if(b>a){ ctx.moveTo(a,p.y+p.h); ctx.lineTo(b,p.y+p.h); }
+    });
+    // left wall: only if no shaft on the left side of this passage
+    const shaftOnLeft = (inS&&inS.x===p.x)||(outS&&outS.x===p.x);
+    if(!shaftOnLeft){ ctx.moveTo(p.x,p.y); ctx.lineTo(p.x,p.y+p.h); }
+    // right wall: only if no shaft on the right side
+    const shaftOnRight = (inS&&inS.x+inS.w===p.x+p.w)||(outS&&outS.x+outS.w===p.x+p.w);
+    if(!shaftOnRight){ ctx.moveTo(p.x+p.w,p.y); ctx.lineTo(p.x+p.w,p.y+p.h); }
+    ctx.stroke();
+  });
+
+  // shaft: only left+right side walls (top/bottom open into passages)
+  map.shafts.forEach(s=>{
+    ctx.beginPath();
+    ctx.moveTo(s.x,s.y);     ctx.lineTo(s.x,s.y+s.h);
+    ctx.moveTo(s.x+s.w,s.y); ctx.lineTo(s.x+s.w,s.y+s.h);
+    ctx.stroke();
+  });
+
+  // start marker — small label above first passage entry corner
+  const p0=map.passages[0];
+  ctx.fillStyle='#aaa';
+  ctx.font='9px Helvetica Neue,PingFang SC,sans-serif';
+  ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+  ctx.fillText('起点', p0.x+2, p0.y-5);
+
+  // goal — shaded zone inside the last passage at its exit corner
+  ctx.save();
+  ctx.fillStyle='rgba(0,0,0,0.06)';
+  ctx.fillRect(map.goalX, map.goalY, map.goalW, map.goalH);
+  ctx.strokeStyle='#999'; ctx.lineWidth=1.2; ctx.setLineDash([3,3]);
+  ctx.strokeRect(map.goalX, map.goalY, map.goalW, map.goalH);
+  ctx.setLineDash([]);
+  ctx.fillStyle='#777';
+  ctx.font='bold 9px Helvetica Neue,PingFang SC,sans-serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('终点', map.goalX+map.goalW/2, map.goalY+map.goalH/2);
+  ctx.restore();
+
+  ctx.restore();
+}
+
+function drawObstacles(obs){
+  obs.forEach(ob=>{
+    ctx.save();
+    ctx.fillStyle='#111';
+    ctx.fillRect(ob.x,ob.y,ob.w,ob.h);
+    ctx.restore();
+  });
+}
+
+function drawBall(x,y,R,gravDir){
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x,y,R,0,Math.PI*2);
+  ctx.fillStyle='#fff'; ctx.fill();
+  ctx.strokeStyle='#111'; ctx.lineWidth=2; ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x,y,R*0.22,0,Math.PI*2);
+  ctx.fillStyle='#111'; ctx.fill();
+  // small arrow showing gravity direction
+  ctx.strokeStyle='#111'; ctx.lineWidth=1.5;
+  const ay=gravDir>0?R*0.55:-R*0.55;
+  ctx.beginPath();
+  ctx.moveTo(x,y-ay); ctx.lineTo(x,y+ay);
+  ctx.moveTo(x-R*0.28,y+ay-(gravDir>0?0:R*0.02));
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawHUD(){
+  const lv=G.lv;
+  ctx.save();
+  ctx.fillStyle='rgba(255,255,255,0.92)';
+  ctx.fillRect(0,0,CW,54);
+  ctx.font='13px Helvetica Neue,PingFang SC,sans-serif';
+  ctx.fillStyle='#aaa'; ctx.textAlign='left'; ctx.textBaseline='middle';
+  ctx.fillText('⏱ '+Math.max(0,G.timeLeft).toFixed(1)+'s', 14, 27);
+  if(lv.flipLimit>0){
+    ctx.textAlign='right';
+    ctx.fillStyle=(lv.flipLimit-G.flipsUsed)<=2?'#d33':'#aaa';
+    ctx.fillText('翻转 ×'+(lv.flipLimit-G.flipsUsed), CW-14, 27);
+  }
+  // progress bar: completed segments / total
+  const total=lv.segments;
+  const done=G.lastPassageIdx;               // segments fully left behind
+  const barX=90, barW=CW-180, barY=22, barH=5;
+  function fillBar(x,y,w,h){ ctx.beginPath(); if(ctx.roundRect){ctx.roundRect(x,y,w,h,2);}else{ctx.rect(x,y,w,h);} ctx.fill(); }
+  ctx.fillStyle='#eee'; fillBar(barX,barY,barW,barH);
+  const pct=Math.max(0,Math.min(1,done/total));
+  if(pct>0){
+    ctx.fillStyle='#111'; fillBar(barX,barY,barW*pct,barH);
+  }
+  for(let i=1;i<total;i++){
+    ctx.fillStyle=done>=i?'#555':'#ccc';
+    ctx.beginPath(); ctx.arc(barX+barW*i/total,barY+barH/2,2.5,0,Math.PI*2); ctx.fill();
+  }
+  // gravity indicator, bottom center
+  ctx.font='30px Helvetica Neue,sans-serif';
+  ctx.textAlign='center'; ctx.textBaseline='bottom';
+  ctx.fillStyle='#ccc';
+  ctx.fillText(G.gravDir>0?'↓':'↑', CW/2, CH-8);
+  ctx.restore();
+}
+
+// ══════════════════════════════════════
+//  START / LOOP
+// ══════════════════════════════════════
+function startLevel(levelId){
+  const lv=LEVELS.find(l=>l.id===levelId);
+  if(!lv) return;
+  resizeCanvas();
+  stopGame();
+
+  const sc=CW/375, vsc=CH/667;
+  const seed=Date.now();
+  const r=rng32(seed);
+  const map=buildMap(lv,r);
+
+  const R=Math.min(12*sc, map.corrH*0.32);
+  const p0=map.passages[0];
+  // Ball starts left side of first passage, vertically centered
+  const startX = p0.exitRight ? p0.x+R+6*sc : p0.x+p0.w-R-6*sc;
+  G={
+    lv, map, R,
+    gravMag:980*vsc,
+    gravDir:1,              // +1=down, -1=up
+    bx:startX,
+    by:p0.y+p0.h/2,
+    velX:0, velY:0,
+    flipsUsed:0,
+    elapsed:0,
+    timeLeft:lv.timeLimit,
+    lastPassageIdx:0,
+    won:false,
+    running:false,
+    startPerf:0,
+    // flash feedback for denied flip
+    denyFlash:0,
+  };
+
+  document.getElementById('game-topbar-title').textContent='LEVEL '+String(lv.id).padStart(2,'0');
+  document.getElementById('gm-score').textContent='0';
+  showPage('page-game');
+  startCountdown(()=>{
+    G.running=true;
+    G.startPerf=performance.now();
+    lastTs=null;
+    rafId=requestAnimationFrame(gameLoop);
+  });
+}
+
+function circleRectHit(cx,cy,R,rx,ry,rw,rh){
+  const nx=Math.max(rx,Math.min(cx,rx+rw));
+  const ny=Math.max(ry,Math.min(cy,ry+rh));
+  const dx=cx-nx, dy=cy-ny;
+  return dx*dx+dy*dy < R*R;
+}
+
+function gameLoop(ts){
+  if(!G||!G.running){ rafId=null; return; }
+  if(lastTs===null) lastTs=ts;
+  const dt=Math.min((ts-lastTs)/1000,0.05);
+  lastTs=ts;
+
+  G.elapsed=(performance.now()-G.startPerf)/1000;
+  G.timeLeft=G.lv.timeLimit-G.elapsed;
+  if(G.timeLeft<=0){
+    G.timeLeft=0; G.running=false; rafId=null;
+    playHit(); drawFrame();
+    setTimeout(()=>levelFailed('超时'),300);
+    return;
+  }
+  if(G.denyFlash>0) G.denyFlash=Math.max(0,G.denyFlash-dt*4);
+
+  const sc=CW/375;
+  const map=G.map;
+
+  // ── PHYSICS ──
+  // Gravity always acts vertically.
+  G.velY += G.gravDir * G.gravMag * dt;
+
+  // Horizontal: ball is pushed gently toward exit only while in a passage
+  // Speed is slow (40 px/s ref) — the player controls progress by WHEN they flip,
+  // not by waiting. In a shaft velX zeroes out so ball falls straight.
+  const inPassage = map.passages.some(p=>
+    G.bx>=p.x && G.bx<=p.x+p.w && G.by>=p.y && G.by<=p.y+p.h
+  );
+  const curPass = map.passages[G.lastPassageIdx];
+  if(inPassage && curPass){
+    const exitRight = curPass.exitRight;
+    const targetVx = (exitRight ? 1 : -1) * 45 * sc;
+    G.velX += (targetVx - G.velX) * Math.min(1, dt*4);
+  } else {
+    // in shaft — damp horizontal completely
+    G.velX *= Math.max(0, 1 - dt*8);
+  }
+
+  const nx = G.bx + G.velX*dt;
+  const ny = G.by + G.velY*dt;
+
+  // AABB collision (axis-separated)
+  if(fits(nx,ny,G.R,map.rects)){        G.bx=nx; G.by=ny; }
+  else if(fits(nx,G.by,G.R,map.rects)){ G.bx=nx; G.velY=0; }
+  else if(fits(G.bx,ny,G.R,map.rects)){ G.by=ny; G.velX=0; }
+  else {                                 G.velX=0; G.velY=0; }
+
+  // ── PASSAGE PROGRESS ──
+  // Track which passage the ball has entered (can go backwards in shaft)
+  let reached = G.lastPassageIdx;
+  map.passages.forEach((p,i)=>{
+    if(G.bx>=p.x && G.bx<=p.x+p.w && G.by>=p.y && G.by<=p.y+p.h){
+      if(i>reached){ reached=i; playTick(); }
+    }
+  });
+  G.lastPassageIdx = reached;
+
+  // ── MOVING OBSTACLES ──
+  if(G.lv.moving){
+    for(let i=0;i<map.obstacles.length;i++){
+      const ob=map.obstacles[i];
+      ob.x+=ob.speed*ob.dir*dt;
+      if(ob.x<=ob.minX){ ob.x=ob.minX; ob.dir=1; }
+      if(ob.x>=ob.maxX){ ob.x=ob.maxX; ob.dir=-1; }
+      if(circleRectHit(G.bx,G.by,G.R,ob.x,ob.y,ob.w,ob.h)){
+        G.running=false; rafId=null;
+        playHit(); drawFrame();
+        setTimeout(()=>levelFailed('碰到障碍'),300);
+        return;
+      }
+    }
+  }
+
+  // ── GOAL ──
+  const m=map;
+  if(G.bx>=m.goalX&&G.bx<=m.goalX+m.goalW&&G.by>=m.goalY&&G.by<=m.goalY+m.goalH){
+    G.won=true; G.running=false;
+    G.lastPassageIdx=G.lv.segments;
+    playGoal(); drawFrame();
+    setTimeout(()=>levelComplete(),400);
+    rafId=null;
+    return;
+  }
+
+  drawFrame();
+  rafId=requestAnimationFrame(gameLoop);
+}
+
+function liveScore(){ return Math.max(100,1000-Math.floor(G.elapsed)*5); }
+
+function drawFrame(){
+  if(!G) return;
+  ctx.clearRect(0,0,CW,CH);
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,CW,CH);
+  drawMap(G.map);
+  if(G.lv.moving) drawObstacles(G.map.obstacles);
+  drawBall(G.bx,G.by,G.R,G.gravDir);
+  drawHUD();
+  document.getElementById('gm-score').textContent=G.won?liveScore():G.lastPassageIdx;
+}
+
+// ── INPUT ──
+function doFlip(){
+  if(!G||!G.running) return;
+  getAC();
+  if(G.lv.flipLimit>0&&G.flipsUsed>=G.lv.flipLimit){
+    playDenied();
+    const el=document.getElementById('gm-score');
+    el.style.color='#d33';
+    setTimeout(()=>{ el.style.color=''; },200);
+    return;
+  }
+  G.gravDir*=-1;
+  G.flipsUsed++;
+  G.velY*=-0.25;
+  playFlip();
+}
+canvas.addEventListener('touchstart',e=>{ e.preventDefault(); doFlip(); },{passive:false});
+canvas.addEventListener('mousedown',doFlip);
+
+// ══════════════════════════════════════
+//  RESULT
+// ══════════════════════════════════════
+function levelComplete(){
+  const lv=G.lv;
+  const score=liveScore();
+  const stars=starsOf(score);
+  const save=loadSave();
+  if(!save.best) save.best={};
+  if(save.best[lv.id]===undefined||score>save.best[lv.id]) save.best[lv.id]=score;
+  if(lv.id>=save.maxUnlocked&&lv.id<LEVELS.length) save.maxUnlocked=lv.id+1;
+  writeSave(save);
+
+  document.getElementById('result-emoji').textContent=stars===3?'◉':stars===2?'◎':'○';
+  document.getElementById('result-title').textContent='CLEARED';
+  document.getElementById('result-score-big').textContent=score;
+  document.getElementById('result-stars').textContent='★'.repeat(stars)+'☆'.repeat(3-stars);
+  document.getElementById('result-label').textContent=
+    'LEVEL '+String(lv.id).padStart(2,'0')+' · '+lv.name+' · '+G.elapsed.toFixed(1)+'s · 翻转 '+G.flipsUsed+' 次';
+
+  const nextLv=LEVELS.find(l=>l.id===lv.id+1);
+  const btnNext=document.getElementById('rbtn-next');
+  if(nextLv){
+    btnNext.textContent='下一关 → LEVEL '+String(nextLv.id).padStart(2,'0');
+    btnNext.style.display='';
+  }else{
+    btnNext.textContent='全部通关 🎊';
+    btnNext.style.display='';
+  }
+  setTimeout(()=>document.getElementById('result-overlay').classList.remove('hidden'),300);
+}
+
+function levelFailed(reason){
+  if(!G) return;
+  const lv=G.lv;
+  document.getElementById('result-emoji').textContent='○';
+  document.getElementById('result-title').textContent='FAILED';
+  document.getElementById('result-score-big').textContent=G.lastPassageIdx;
+  document.getElementById('result-stars').textContent='☆☆☆';
+  document.getElementById('result-label').textContent=
+    'LEVEL '+String(lv.id).padStart(2,'0')+' · '+lv.name+' · '+(reason||'失败')+
+    ' · 用时 '+G.elapsed.toFixed(1)+'s · 完成 '+G.lastPassageIdx+'/'+lv.segments+' 段';
+  document.getElementById('rbtn-next').style.display='none';
+  setTimeout(()=>document.getElementById('result-overlay').classList.remove('hidden'),300);
+}
+
+function hideResult(){ document.getElementById('result-overlay').classList.add('hidden'); }
+
+document.getElementById('rbtn-next').addEventListener('click',()=>{
+  hideResult();
+  const nextId=G?G.lv.id+1:1;
+  if(nextId<=LEVELS.length) startLevel(nextId);
+  else{ renderLevels(); showPage('page-levels'); }
+});
+document.getElementById('rbtn-replay').addEventListener('click',()=>{
+  hideResult();
+  startLevel(G?G.lv.id:1);
+});
+document.getElementById('rbtn-home').addEventListener('click',()=>{
+  hideResult(); stopGame(); renderLevels(); showPage('page-levels');
+});
+
+// ══════════════════════════════════════
+//  COUNTDOWN
+// ══════════════════════════════════════
+function startCountdown(cb){
+  const ov=document.getElementById('countdown-overlay');
+  const el=document.getElementById('countdown-num');
+  ov.classList.remove('hidden');
+  let n=3; el.textContent=n;
+  const t=setInterval(()=>{
+    n--;
+    if(n<=0){ clearInterval(t); ov.classList.add('hidden'); cb(); }
+    else{
+      el.style.animation='none'; void el.offsetWidth; el.style.animation='';
+      el.textContent=n;
+    }
+  },750);
+}
+
+// ══════════════════════════════════════
+//  MODAL / TOAST
+// ══════════════════════════════════════
+let _modalCb=null;
+function showModal(title,sub,confirmLabel,cb){
+  document.getElementById('modal-title').textContent=title;
+  document.getElementById('modal-sub').textContent=sub;
+  document.getElementById('modal-confirm').textContent=confirmLabel;
+  _modalCb=cb;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+document.getElementById('modal-cancel').addEventListener('click',()=>{
+  document.getElementById('modal-overlay').classList.add('hidden'); _modalCb=null;
+});
+document.getElementById('modal-confirm').addEventListener('click',()=>{
+  document.getElementById('modal-overlay').classList.add('hidden');
+  if(_modalCb){ _modalCb(); _modalCb=null; }
+});
+
+let _toastT;
+function showToast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.remove('hidden');
+  clearTimeout(_toastT);
+  _toastT=setTimeout(()=>el.classList.add('hidden'),2000);
+}
+
+// ══════════════════════════════════════
+//  RESIZE
+// ══════════════════════════════════════
+window.addEventListener('resize',()=>{
+  if(G&&G.running){ resizeCanvas(); }
+});
+</script>
+</body>
+</html>

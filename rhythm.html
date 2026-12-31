@@ -683,33 +683,41 @@ function drawCircle(c){
     const outerR=c.r*(2-progress); // shrinks from 2r to 1r
     const innerR=c.r;
 
-    // inner circle (static target)
+    // how close is the outer ring to the inner circle?
+    const gap=outerR-innerR;           // 0 when perfectly aligned
+    const perfectFraction=G.lv.perfectWindow/1000/c.lifetime;
+    const perfectGap=c.r*perfectFraction*2; // gap distance that counts as perfect
+    const inPerfect=gap<=perfectGap;
+    const nearPerfect=gap<=perfectGap*2.5; // broader "approaching" zone
+
+    // inner circle — fills dark when outer ring is in perfect zone
     ctx.beginPath(); ctx.arc(c.cx,c.cy,innerR,0,Math.PI*2);
-    ctx.fillStyle='#fff';
+    if(inPerfect){
+      ctx.fillStyle='#111';            // solid black fill = HIT NOW
+    } else if(nearPerfect){
+      const t=1-(gap-perfectGap)/(perfectGap*1.5);
+      ctx.fillStyle=`rgba(0,0,0,${(t*0.6).toFixed(2)})`; // ramps up
+    } else {
+      ctx.fillStyle='#fff';
+    }
     ctx.fill();
-    ctx.strokeStyle='#111'; ctx.lineWidth=1.5; ctx.stroke();
+    ctx.strokeStyle='#111'; ctx.lineWidth=inPerfect?2.5:1.5; ctx.stroke();
 
     // center dot
     ctx.beginPath(); ctx.arc(c.cx,c.cy,3,0,Math.PI*2);
-    ctx.fillStyle='#111'; ctx.fill();
+    ctx.fillStyle=inPerfect?'#fff':'#111'; ctx.fill();
 
-    // outer shrinking ring
-    // color shifts from light grey → dark as it approaches
-    const ringAlpha=0.3+progress*0.7;
+    // outer shrinking ring — thickens and turns solid when in perfect zone
     ctx.beginPath(); ctx.arc(c.cx,c.cy,outerR,0,Math.PI*2);
-    ctx.strokeStyle=`rgba(17,17,17,${ringAlpha})`;
-    ctx.lineWidth=2; ctx.stroke();
-
-    // perfect zone indicator: a small arc showing the ideal window
-    // when outer ring is within ±perfectWindow fraction of innerR
-    const perfectFraction=G.lv.perfectWindow/1000/c.lifetime;
-    const idealProgress=0.5; // ring should be at innerR when age=lifetime/2
-    const nearIdeal=Math.abs(progress-idealProgress)<perfectFraction*2;
-    if(nearIdeal){
-      ctx.beginPath(); ctx.arc(c.cx,c.cy,outerR,0,Math.PI*2);
-      ctx.strokeStyle='rgba(17,17,17,0.5)';
-      ctx.lineWidth=3; ctx.stroke();
+    if(inPerfect){
+      ctx.strokeStyle='#111';
+      ctx.lineWidth=3.5;
+    } else {
+      const ringAlpha=0.25+progress*0.6;
+      ctx.strokeStyle=`rgba(17,17,17,${ringAlpha})`;
+      ctx.lineWidth=2;
     }
+    ctx.stroke();
   }
 
   ctx.restore();

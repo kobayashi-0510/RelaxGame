@@ -345,83 +345,77 @@ function stopGame(){
 // connectors that alternate right / left ends. The ball advances only while
 // gravity pulls it onto the wall that has the opening (floor of each corridor),
 // so flipping gravity up is how the player waits / paces the run.
+
+// ── NEW MAP: Z-corridor layout ──
+// Horizontal passages connected by vertical shafts.
+// Ball has NO auto-horizontal push — only gravity (vertical).
+// In a passage: ball rests on floor/ceiling, slides toward shaft via gentle push.
+// In a shaft: ball falls/rises freely — player must flip at the right moment
+// to land in the NEXT passage (not hit shaft bottom/top).
 function buildMap(lv, r){
   const sc=CW/375;
-  const corrH=Math.max(lv.wallW*sc, 26*sc);   // corridor height, never below ball diameter + slack
-  const marginX=14*sc;
-  const corrW=CW-marginX*2;
-  const topY=64;
-  const bottomPad=44;                          // room for the gravity indicator
+  const corrH=Math.max(lv.wallW*sc, 24*sc);
+  const marginX=18*sc;
+  const passW=CW-marginX*2;
+  const topY=68, bottomPad=52;
   const usableH=CH-topY-bottomPad;
   const n=lv.segments;
-  // vertical pitch between corridor centers
-  let pitch=usableH/n;
-  pitch=Math.max(pitch, corrH+10*sc);          // connectors need some vertical room
-  const centerY=i=>topY+pitch*(i+0.5);
+  const shaftW=corrH;
+  const pitch=usableH/n;
+  const passH=corrH;
 
-  const segments=[];
+  const passages=[];
   for(let i=0;i<n;i++){
-    const cy=centerY(i);
-    segments.push({
-      idx:i,
-      x:marginX, y:cy-corrH/2, w:corrW, h:corrH,
-      exitRight:(i%2===0),                     // even segs exit at the right end
-    });
-  }
-  // connectors between seg i and i+1, flush to seg i's exit end
-  const connectors=[];
-  for(let i=0;i<n-1;i++){
-    const a=segments[i], b=segments[i+1];
-    const cw=corrH;                             // opening width = corridor height
-    const cx=a.exitRight ? a.x+a.w-cw : a.x;
-    connectors.push({
-      x:cx, w:cw,
-      y:a.y, h:b.y+b.h-a.y,                     // spans both corridors fully
-    });
+    const y=topY+pitch*i+(pitch-passH)/2;
+    passages.push({ i, x:marginX, y, w:passW, h:passH, exitRight:(i%2===0) });
   }
 
-  // goal cell: last segment's exit end
-  const last=segments[n-1];
-  const goalW=corrH, goalH=corrH;
+  const shafts=[];
+  for(let i=0;i<n-1;i++){
+    const p=passages[i], q=passages[i+1];
+    const sx=p.exitRight ? (p.x+p.w-shaftW) : p.x;
+    shafts.push({ i, x:sx, y:p.y+p.h, w:shaftW, h:q.y-(p.y+p.h), exitRight:p.exitRight });
+  }
+
+  const rects=[
+    ...passages.map(p=>({x:p.x,y:p.y,w:p.w,h:p.h})),
+    ...shafts.map(s=>({x:s.x,y:s.y,w:s.w,h:s.h})),
+  ];
+
+  const last=passages[n-1];
+  const goalW=shaftW*1.2, goalH=passH;
+  // goal is at the exit end of the last passage
   const goalX=last.exitRight ? last.x+last.w-goalW : last.x;
   const goalY=last.y;
 
-  // moving obstacles: blocks attached to the floor or the ceiling of a
-  // corridor, patrolling horizontally. The connector ends are kept clear.
   const obstacles=[];
   if(lv.moving){
     const ballR=Math.min(12*sc, corrH*0.32);
-    segments.forEach(seg=>{
-      const ow=corrH*0.5;
-      const maxOh=Math.max(corrH*0.2, seg.h-ballR*2-3*sc); // keep the open side passable
-      const oh=Math.min(corrH*0.55, maxOh);
+    passages.forEach((p,pi)=>{
+      if(pi===n-1) return;
+      const ow=corrH*0.55, oh=Math.min(corrH*0.4, corrH-ballR*2-2*sc);
+      if(oh<4) return;
+      const clearance=shaftW+8*sc;
+      const minX=p.exitRight ? p.x+6*sc : p.x+clearance;
+      const maxX=p.exitRight ? p.x+p.w-clearance-ow : p.x+p.w-6*sc-ow;
+      if(maxX<=minX) return;
       const onFloor=r()>0.5;
-      const oy=onFloor ? seg.y+seg.h-oh : seg.y;
-      const minX=seg.x+seg.h*1.3;
-      const maxX=seg.x+seg.w-ow-seg.h*1.3;
-      const span=Math.max(maxX-minX, ow*2);
-      const speed=(60+r()*40)*sc;
       obstacles.push({
-        x:minX+r()*Math.max(span-ow,0),
-        y:oy, w:ow, h:oh,
-        minX, maxX:maxX,
-        speed, dir:r()>0.5?1:-1,
-        onFloor,
+        x:minX+r()*(maxX-minX),
+        y:onFloor ? p.y+p.h-oh : p.y,
+        w:ow, h:oh, minX, maxX,
+        speed:(55+r()*50)*sc, dir:(r()>0.5?1:-1), onFloor,
       });
     });
   }
 
-  return { segments, connectors, obstacles, corrH, goalX, goalY, goalW, goalH };
+  return { passages, shafts, rects, obstacles, corrH, shaftW, goalX, goalY, goalW, goalH };
 }
 
-// ── open-space fitness test ──
-// A position fits if the whole ball bbox lies inside some open rect
-// (corridor or connector). Connectors overlap corridors across their full
-// height, so travel between rects is seamless.
 function fits(x,y,R,rects){
   for(let i=0;i<rects.length;i++){
     const q=rects[i];
-    if(x-R>=q.x-0.6 && x+R<=q.x+q.w+0.6 && y-R>=q.y-0.6 && y+R<=q.y+q.h+0.6) return true;
+    if(x-R>=q.x-0.8&&x+R<=q.x+q.w+0.8&&y-R>=q.y-0.8&&y+R<=q.y+q.h+0.8) return true;
   }
   return false;
 }
@@ -493,47 +487,66 @@ function playDenied(){
 // ══════════════════════════════════════
 function drawMap(map){
   ctx.save();
-  // corridor fills + outlines
-  map.segments.forEach(seg=>{
+  // fill every passable rect
+  map.rects.forEach(r=>{
     ctx.fillStyle='#fafafa';
-    ctx.fillRect(seg.x,seg.y,seg.w,seg.h);
-    ctx.strokeStyle='#111'; ctx.lineWidth=1.5;
-    ctx.strokeRect(seg.x,seg.y,seg.w,seg.h);
+    ctx.fillRect(r.x,r.y,r.w,r.h);
   });
-  // connector fills + side walls
-  map.connectors.forEach(cn=>{
-    ctx.fillStyle='#fafafa';
-    ctx.fillRect(cn.x,cn.y,cn.w,cn.h);
-    ctx.strokeStyle='#111'; ctx.lineWidth=1.5;
+
+  ctx.strokeStyle='#111'; ctx.lineWidth=1.5;
+
+  // passage walls — leave gaps where shafts open
+  map.passages.forEach((p,i)=>{
+    const inS  = i>0 ? map.shafts[i-1] : null;   // shaft entering from above
+    const outS = i<map.passages.length-1 ? map.shafts[i] : null; // shaft leaving below
+
+    // top edge (gap where inS is)
+    const topSegs  = inS  ? [[p.x,inS.x],[inS.x+inS.w,p.x+p.w]] : [[p.x,p.x+p.w]];
+    // bottom edge (gap where outS is)
+    const botSegs  = outS ? [[p.x,outS.x],[outS.x+outS.w,p.x+p.w]] : [[p.x,p.x+p.w]];
+
     ctx.beginPath();
-    ctx.moveTo(cn.x,cn.y); ctx.lineTo(cn.x,cn.y+cn.h);
-    ctx.moveTo(cn.x+cn.w,cn.y); ctx.lineTo(cn.x+cn.w,cn.y+cn.h);
+    [...topSegs,...botSegs].forEach(([a,b])=>{
+      if(b>a){ ctx.moveTo(a,p.y); ctx.lineTo(b,p.y); }
+      if(b>a){ ctx.moveTo(a,p.y+p.h); ctx.lineTo(b,p.y+p.h); }
+    });
+    // left wall: only if no shaft on the left side of this passage
+    const shaftOnLeft = (inS&&inS.x===p.x)||(outS&&outS.x===p.x);
+    if(!shaftOnLeft){ ctx.moveTo(p.x,p.y); ctx.lineTo(p.x,p.y+p.h); }
+    // right wall: only if no shaft on the right side
+    const shaftOnRight = (inS&&inS.x+inS.w===p.x+p.w)||(outS&&outS.x+outS.w===p.x+p.w);
+    if(!shaftOnRight){ ctx.moveTo(p.x+p.w,p.y); ctx.lineTo(p.x+p.w,p.y+p.h); }
     ctx.stroke();
   });
-  // redraw corridor top/bottom edges over connector bands so walls read clearly
-  map.segments.forEach(seg=>{
-    ctx.strokeStyle='#111'; ctx.lineWidth=1.5;
+
+  // shaft: only left+right side walls (top/bottom open into passages)
+  map.shafts.forEach(s=>{
     ctx.beginPath();
-    ctx.moveTo(seg.x,seg.y); ctx.lineTo(seg.x+seg.w,seg.y);
-    ctx.moveTo(seg.x,seg.y+seg.h); ctx.lineTo(seg.x+seg.w,seg.y+seg.h);
+    ctx.moveTo(s.x,s.y);     ctx.lineTo(s.x,s.y+s.h);
+    ctx.moveTo(s.x+s.w,s.y); ctx.lineTo(s.x+s.w,s.y+s.h);
     ctx.stroke();
   });
-  // start marker
-  const s0=map.segments[0];
+
+  // start marker — small label above first passage entry corner
+  const p0=map.passages[0];
   ctx.fillStyle='#aaa';
   ctx.font='9px Helvetica Neue,PingFang SC,sans-serif';
   ctx.textAlign='left'; ctx.textBaseline='alphabetic';
-  ctx.fillText('起点', s0.x+2, s0.y-5);
-  // goal marker
+  ctx.fillText('起点', p0.x+2, p0.y-5);
+
+  // goal — shaded zone inside the last passage at its exit corner
   ctx.save();
-  ctx.strokeStyle='#111'; ctx.lineWidth=1.8; ctx.setLineDash([4,4]);
-  ctx.strokeRect(map.goalX,map.goalY,map.goalW,map.goalH);
+  ctx.fillStyle='rgba(0,0,0,0.06)';
+  ctx.fillRect(map.goalX, map.goalY, map.goalW, map.goalH);
+  ctx.strokeStyle='#999'; ctx.lineWidth=1.2; ctx.setLineDash([3,3]);
+  ctx.strokeRect(map.goalX, map.goalY, map.goalW, map.goalH);
   ctx.setLineDash([]);
-  ctx.fillStyle='#111';
+  ctx.fillStyle='#777';
   ctx.font='bold 9px Helvetica Neue,PingFang SC,sans-serif';
-  ctx.textAlign='center';
-  ctx.fillText('终点', map.goalX+map.goalW/2, map.goalY-5);
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('终点', map.goalX+map.goalW/2, map.goalY+map.goalH/2);
   ctx.restore();
+
   ctx.restore();
 }
 
@@ -580,7 +593,7 @@ function drawHUD(){
   }
   // progress bar: completed segments / total
   const total=lv.segments;
-  const done=G.lastSegIdx;               // segments fully left behind
+  const done=G.lastPassageIdx;               // segments fully left behind
   const barX=90, barW=CW-180, barY=22, barH=5;
   function fillBar(x,y,w,h){ ctx.beginPath(); if(ctx.roundRect){ctx.roundRect(x,y,w,h,2);}else{ctx.rect(x,y,w,h);} ctx.fill(); }
   ctx.fillStyle='#eee'; fillBar(barX,barY,barW,barH);
@@ -613,25 +626,27 @@ function startLevel(levelId){
   const seed=Date.now();
   const r=rng32(seed);
   const map=buildMap(lv,r);
-  const rects=map.segments.map(s=>({x:s.x,y:s.y,w:s.w,h:s.h}))
-    .concat(map.connectors.map(c=>({x:c.x,y:c.y,w:c.w,h:c.h})));
 
   const R=Math.min(12*sc, map.corrH*0.32);
-  const seg0=map.segments[0];
+  const p0=map.passages[0];
+  // Ball starts left side of first passage, vertically centered
+  const startX = p0.exitRight ? p0.x+R+6*sc : p0.x+p0.w-R-6*sc;
   G={
-    lv, map, rects, R,
+    lv, map, R,
     gravMag:980*vsc,
-    gravDir:1,
-    bx:seg0.x+R+6*sc,
-    by:seg0.y+seg0.h/2,
+    gravDir:1,              // +1=down, -1=up
+    bx:startX,
+    by:p0.y+p0.h/2,
     velX:0, velY:0,
     flipsUsed:0,
     elapsed:0,
     timeLeft:lv.timeLimit,
-    lastSegIdx:0,
+    lastPassageIdx:0,
     won:false,
     running:false,
     startPerf:0,
+    // flash feedback for denied flip
+    denyFlash:0,
   };
 
   document.getElementById('game-topbar-title').textContent='LEVEL '+String(lv.id).padStart(2,'0');
@@ -666,59 +681,54 @@ function gameLoop(ts){
     setTimeout(()=>levelFailed('超时'),300);
     return;
   }
+  if(G.denyFlash>0) G.denyFlash=Math.max(0,G.denyFlash-dt*4);
 
   const sc=CW/375;
+  const map=G.map;
 
-  // ── vertical physics ──
-  G.velY+=G.gravDir*G.gravMag*dt;
+  // ── PHYSICS ──
+  // Gravity always acts vertically.
+  G.velY += G.gravDir * G.gravMag * dt;
 
-  // ── horizontal guidance ──
-  // The ball auto-glides toward its corridor's exit end only while gravity
-  // presses it onto the floor (the wall containing the connector opening).
-  // Gravity up = the ball parks on the ceiling: the player's wait/pace control,
-  // and the only way to dodge floor-attached moving obstacles.
-  const seg=G.map.segments[G.lastSegIdx];
-  const insideSomeCorridor=G.rects.some(q=>G.bx>q.x&&G.bx<q.x+q.w&&G.by>q.y&&G.by<q.y+q.h);
-  let targetVx=0;
-  if(insideSomeCorridor){
-    const exitRight=seg.exitRight;
-    if(G.gravDir>0) targetVx=(exitRight?1:-1)*120*sc;
-    else            targetVx=(exitRight?1:-1)*14*sc;   // ceiling: near-stop drift
+  // Horizontal: ball is pushed gently toward exit only while in a passage
+  // Speed is slow (40 px/s ref) — the player controls progress by WHEN they flip,
+  // not by waiting. In a shaft velX zeroes out so ball falls straight.
+  const inPassage = map.passages.some(p=>
+    G.bx>=p.x && G.bx<=p.x+p.w && G.by>=p.y && G.by<=p.y+p.h
+  );
+  const curPass = map.passages[G.lastPassageIdx];
+  if(inPassage && curPass){
+    const exitRight = curPass.exitRight;
+    const targetVx = (exitRight ? 1 : -1) * 45 * sc;
+    G.velX += (targetVx - G.velX) * Math.min(1, dt*4);
+  } else {
+    // in shaft — damp horizontal completely
+    G.velX *= Math.max(0, 1 - dt*8);
   }
-  G.velX+=(targetVx-G.velX)*Math.min(1,dt*5);
 
-  const nx=G.bx+G.velX*dt;
-  const ny=G.by+G.velY*dt;
+  const nx = G.bx + G.velX*dt;
+  const ny = G.by + G.velY*dt;
 
-  // axis-separated movement against the open space
-  if(fits(nx,ny,G.R,G.rects)){ G.bx=nx; G.by=ny; }
-  else if(fits(nx,G.by,G.R,G.rects)){ G.bx=nx; G.velY=0; }
-  else if(fits(G.bx,ny,G.R,G.rects)){ G.by=ny; G.velX=0; }
-  else { G.velX=0; G.velY=0; }
+  // AABB collision (axis-separated)
+  if(fits(nx,ny,G.R,map.rects)){        G.bx=nx; G.by=ny; }
+  else if(fits(nx,G.by,G.R,map.rects)){ G.bx=nx; G.velY=0; }
+  else if(fits(G.bx,ny,G.R,map.rects)){ G.by=ny; G.velX=0; }
+  else {                                 G.velX=0; G.velY=0; }
 
-  // ── segment progress (highest corridor whose band the ball has entered) ──
-  let reached=G.lastSegIdx;
-  G.map.segments.forEach((s,i)=>{
-    if(G.by>=s.y-G.map.corrH*0.5 && G.by<=s.y+s.h+G.map.corrH*0.5) reached=Math.max(reached,i);
-  });
-  if(reached>G.lastSegIdx){
-    // only count when the ball's center is really inside that corridor
-    const s=G.map.segments[reached];
-    if(G.by>=s.y&&G.by<=s.y+s.h){
-      G.lastSegIdx=reached;
-      playTick();
+  // ── PASSAGE PROGRESS ──
+  // Track which passage the ball has entered (can go backwards in shaft)
+  let reached = G.lastPassageIdx;
+  map.passages.forEach((p,i)=>{
+    if(G.bx>=p.x && G.bx<=p.x+p.w && G.by>=p.y && G.by<=p.y+p.h){
+      if(i>reached){ reached=i; playTick(); }
     }
-  }
-  if(reached<G.lastSegIdx){
-    // ball climbed back into an earlier corridor
-    const s=G.map.segments[reached];
-    if(G.by>=s.y&&G.by<=s.y+s.h) G.lastSegIdx=reached;
-  }
+  });
+  G.lastPassageIdx = reached;
 
-  // ── moving obstacles ──
+  // ── MOVING OBSTACLES ──
   if(G.lv.moving){
-    for(let i=0;i<G.map.obstacles.length;i++){
-      const ob=G.map.obstacles[i];
+    for(let i=0;i<map.obstacles.length;i++){
+      const ob=map.obstacles[i];
       ob.x+=ob.speed*ob.dir*dt;
       if(ob.x<=ob.minX){ ob.x=ob.minX; ob.dir=1; }
       if(ob.x>=ob.maxX){ ob.x=ob.maxX; ob.dir=-1; }
@@ -731,11 +741,11 @@ function gameLoop(ts){
     }
   }
 
-  // ── goal ──
-  const m=G.map;
+  // ── GOAL ──
+  const m=map;
   if(G.bx>=m.goalX&&G.bx<=m.goalX+m.goalW&&G.by>=m.goalY&&G.by<=m.goalY+m.goalH){
     G.won=true; G.running=false;
-    G.lastSegIdx=G.lv.segments;
+    G.lastPassageIdx=G.lv.segments;
     playGoal(); drawFrame();
     setTimeout(()=>levelComplete(),400);
     rafId=null;
@@ -756,7 +766,7 @@ function drawFrame(){
   if(G.lv.moving) drawObstacles(G.map.obstacles);
   drawBall(G.bx,G.by,G.R,G.gravDir);
   drawHUD();
-  document.getElementById('gm-score').textContent=G.won?liveScore():G.lastSegIdx;
+  document.getElementById('gm-score').textContent=G.won?liveScore():G.lastPassageIdx;
 }
 
 // ── INPUT ──
@@ -815,11 +825,11 @@ function levelFailed(reason){
   const lv=G.lv;
   document.getElementById('result-emoji').textContent='○';
   document.getElementById('result-title').textContent='FAILED';
-  document.getElementById('result-score-big').textContent=G.lastSegIdx;
+  document.getElementById('result-score-big').textContent=G.lastPassageIdx;
   document.getElementById('result-stars').textContent='☆☆☆';
   document.getElementById('result-label').textContent=
     'LEVEL '+String(lv.id).padStart(2,'0')+' · '+lv.name+' · '+(reason||'失败')+
-    ' · 用时 '+G.elapsed.toFixed(1)+'s · 完成 '+G.lastSegIdx+'/'+lv.segments+' 段';
+    ' · 用时 '+G.elapsed.toFixed(1)+'s · 完成 '+G.lastPassageIdx+'/'+lv.segments+' 段';
   document.getElementById('rbtn-next').style.display='none';
   setTimeout(()=>document.getElementById('result-overlay').classList.remove('hidden'),300);
 }
