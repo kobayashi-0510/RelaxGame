@@ -124,6 +124,22 @@ html,body{height:100%;background:#fff;font-family:'Helvetica Neue',PingFang SC,A
         </div>
         <div class="game-row-play">PLAY</div>
       </div>
+      <div class="game-row" id="btn-to-rhythm">
+        <div class="game-row-num">03</div>
+        <div class="game-row-info">
+          <div class="game-row-name">节拍点击</div>
+          <div class="game-row-desc">节奏感 · 时机判断 · 专注</div>
+        </div>
+        <div class="game-row-play">PLAY</div>
+      </div>
+      <div class="game-row" id="btn-to-gravity">
+        <div class="game-row-num">04</div>
+        <div class="game-row-info">
+          <div class="game-row-name">重力迷宫</div>
+          <div class="game-row-desc">空间感知 · 物理操控 · 专注</div>
+        </div>
+        <div class="game-row-play">PLAY</div>
+      </div>
     </div>
     <div class="home-version">v 1.0</div>
   </div>
@@ -214,19 +230,17 @@ function resetSave(){ writeSave({maxUnlocked:1,best:{}}); }
 // obstacle types: 'pencil','scissor','ruler','triangle','eraser'
 // gravity / flap: px/s and px/s² at the 667px reference HEIGHT.
 // They are scaled by CH/667 at runtime; horizontal speed by CW/375.
-// tb: seconds between obstacles (reference width 375) — controls completion time
-// pipes: obstacle count, sized so each level takes ~3.5 minutes
 const LEVELS = [
-  { id:1,  name:'铅笔丛林',   pipes:75,  gap:0.46, speed:110, gravity:780,  flap:-255, tb:2.80, obstacles:['pencil'],                                            desc:'平稳穿越铅笔林' },
-  { id:2,  name:'剪刀阵',     pipes:80,  gap:0.41, speed:130, gravity:800,  flap:-258, tb:2.60, obstacles:['scissor'],                                           desc:'小心剪刀的尖端' },
-  { id:3,  name:'双重威胁',   pipes:87,  gap:0.36, speed:155, gravity:830,  flap:-262, tb:2.40, obstacles:['pencil','scissor'],                                  desc:'铅笔与剪刀交替' },
-  { id:4,  name:'直尺迷宫',   pipes:95,  gap:0.31, speed:185, gravity:860,  flap:-266, tb:2.20, obstacles:['ruler','pencil'],                                    desc:'越来越窄的缝隙' },
-  { id:5,  name:'三重奏',     pipes:104, gap:0.27, speed:220, gravity:890,  flap:-270, tb:2.00, obstacles:['pencil','scissor','ruler'],                          desc:'三种文具轮番登场' },
-  { id:6,  name:'三角风暴',   pipes:110, gap:0.23, speed:260, gravity:930,  flap:-278, tb:1.90, obstacles:['pencil','ruler','triangle'],                          desc:'三角尺加入战场' },
-  { id:7,  name:'文具混搭',   pipes:116, gap:0.21, speed:290, gravity:970,  flap:-285, tb:1.80, obstacles:['pencil','scissor','ruler','triangle'],                desc:'四种文具全上阵' },
-  { id:8,  name:'橡皮终结者', pipes:119, gap:0.20, speed:320, gravity:1010, flap:-292, tb:1.75, obstacles:['pencil','scissor','ruler','eraser'],                   desc:'橡皮擦压阵登场' },
-  { id:9,  name:'终极课堂',   pipes:122, gap:0.19, speed:325, gravity:1050, flap:-300, tb:1.70, obstacles:['pencil','scissor','ruler','triangle','eraser'],         desc:'全文具阵容挑战' },
-  { id:10, name:'毕业考试',   pipes:130, gap:0.17, speed:325, gravity:1100, flap:-310, tb:1.60, obstacles:['pencil','scissor','ruler','triangle','eraser'],       desc:'最后的极限挑战' },
+  { id:1,  name:'铅笔丛林',   pipes:10,  gap:0.46, speed:110, gravity:780,  flap:-255, tb:2.80, obstacles:['pencil'],                                            desc:'平稳穿越铅笔林' },
+  { id:2,  name:'剪刀阵',     pipes:16,  gap:0.41, speed:130, gravity:800,  flap:-258, tb:2.60, obstacles:['scissor'],                                           desc:'小心剪刀的尖端' },
+  { id:3,  name:'双重威胁',   pipes:23,  gap:0.36, speed:155, gravity:830,  flap:-262, tb:2.40, obstacles:['pencil','scissor'],                                  desc:'铅笔与剪刀交替' },
+  { id:4,  name:'直尺迷宫',   pipes:31,  gap:0.31, speed:185, gravity:860,  flap:-266, tb:2.20, obstacles:['ruler','pencil'],                                    desc:'越来越窄的缝隙' },
+  { id:5,  name:'三重奏',     pipes:41,  gap:0.27, speed:220, gravity:890,  flap:-270, tb:2.00, obstacles:['pencil','scissor','ruler'],                          desc:'三种文具轮番登场' },
+  { id:6,  name:'三角风暴',   pipes:50,  gap:0.23, speed:260, gravity:930,  flap:-278, tb:1.90, obstacles:['pencil','ruler','triangle'],                          desc:'三角尺加入战场' },
+  { id:7,  name:'文具混搭',   pipes:60,  gap:0.21, speed:290, gravity:970,  flap:-285, tb:1.80, obstacles:['pencil','scissor','ruler','triangle'],                desc:'四种文具全上阵' },
+  { id:8,  name:'橡皮终结者', pipes:69,  gap:0.20, speed:320, gravity:1010, flap:-292, tb:1.75, obstacles:['pencil','scissor','ruler','eraser'],                   desc:'橡皮擦压阵登场' },
+  { id:9,  name:'终极课堂',   pipes:79,  gap:0.19, speed:325, gravity:1050, flap:-300, tb:1.70, obstacles:['pencil','scissor','ruler','triangle','eraser'],         desc:'全文具阵容挑战' },
+  { id:10, name:'毕业考试',   pipes:92,  gap:0.17, speed:325, gravity:1100, flap:-310, tb:1.60, obstacles:['pencil','scissor','ruler','triangle','eraser'],       desc:'最后的极限挑战' },
 ];
 
 // ══════════════════════════════════════
@@ -246,6 +260,12 @@ document.getElementById('btn-to-schulte').addEventListener('click',()=>{
 });
 document.getElementById('btn-enter-bird').addEventListener('click',()=>{
   renderLevels(); showPage('page-levels');
+});
+document.getElementById('btn-to-rhythm').addEventListener('click',()=>{
+  window.location.href='rhythm.html';
+});
+document.getElementById('btn-to-gravity').addEventListener('click',()=>{
+  window.location.href='gravity.html';
 });
 document.getElementById('btn-levels-back').addEventListener('click',()=>{
   stopGame(); showPage('page-home');
