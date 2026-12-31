@@ -99,8 +99,8 @@ html,body{height:100%;background:#fff;font-family:'Helvetica Neue',PingFang SC,A
 </head>
 <body>
 
-<!-- HOME -->
-<div class="page active" id="page-home">
+<!-- HOME (hidden: rhythm.html is accessed directly from index.html) -->
+<div class="page" id="page-home" style="display:none">
   <div class="home-inner">
     <div class="home-icon">◎</div>
     <div class="home-title">训 练 场</div>
@@ -145,7 +145,7 @@ html,body{height:100%;background:#fff;font-family:'Helvetica Neue',PingFang SC,A
 </div>
 
 <!-- LEVEL SELECT -->
-<div class="page" id="page-levels">
+<div class="page active" id="page-levels">
   <div class="topbar">
     <div class="topbar-back" id="btn-levels-back">← 返回</div>
     <div class="topbar-center">节拍点击</div>
@@ -364,7 +364,7 @@ document.getElementById('btn-to-gravity').addEventListener('click',()=>{
   window.location.href='gravity.html';
 });
 document.getElementById('btn-levels-back').addEventListener('click',()=>{
-  stopGame(); showPage('page-home');
+  stopGame(); window.location.href='index.html';
 });
 document.getElementById('btn-game-back').addEventListener('click',()=>{
   showModal('退出本关？','当前进度将丢失。','退出',()=>{
